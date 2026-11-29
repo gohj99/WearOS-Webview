@@ -67,6 +67,8 @@ if __name__ == '__main__':
     compat = args.root / 'compat-include'
     compat.mkdir(parents=True, exist_ok=True)
     core_commit = manifest['system_core']['commit']
+    base = args.root / 'frameworks_base'
+    base_commit = manifest['frameworks_base']['commit']
     for header in ['libutils/include/utils/Errors.h', 'libutils/include/utils/StrongPointer.h',
                    'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h',
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
@@ -75,8 +77,6 @@ if __name__ == '__main__':
     # ResourceTypes -> Asset uses util/map_ptr from the androidfw include tree.
     for header in ['libs/androidfw/include/util/map_ptr.h']:
         materialize(base, base_commit, header, compat / 'util')
-    base = args.root / 'frameworks_base'
-    base_commit = manifest['frameworks_base']['commit']
     for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h']:
         materialize(base, base_commit, header, compat / 'androidfw')
     # Skia expects this generated build-config header; the WebView bridge only
