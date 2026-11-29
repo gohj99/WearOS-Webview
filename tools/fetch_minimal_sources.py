@@ -79,7 +79,9 @@ if __name__ == '__main__':
     materialize(native, native_commit, 'libs/nativebase/include/nativebase/nativebase.h', compat / 'nativebase')
     materialize(core, core_commit, 'libutils/include/utils/String8.h', compat / 'utils')
     materialize(core, core_commit, 'libutils/include/utils/Unicode.h', compat / 'utils')
-    materialize(native, native_commit, 'libs/nativewindow/include/system/graphics-base.h', compat / 'system')
+    system = compat / 'system'
+    system.mkdir(parents=True, exist_ok=True)
+    (system / 'graphics-base.h').write_text('''#pragma once\n#include <stdint.h>\ntypedef int32_t android_dataspace;\ntypedef int32_t android_transform_t;\n''', encoding='utf-8')
     # Asset.h references this IncFS pointer wrapper only in declarations. The
     # Android 16 source closure does not ship a standalone public header at the
     # old path, so provide the minimal declaration needed by this bridge build.
