@@ -16,7 +16,9 @@ rm -rf "$OUT_DIR/minimal-build" "$OUT_DIR/licenses"
 mkdir -p "$OUT_DIR/minimal-build" "$OUT_DIR/licenses"
 BASE="$SRC_ROOT/frameworks_base"; NATIVE="$SRC_ROOT/frameworks_native"; CORE="$SRC_ROOT/system_core"; LOGGING="$SRC_ROOT/system_logging"; LIBBASE="$SRC_ROOT/system_libbase"; HELPER="$SRC_ROOT/libnativehelper"; ART="$SRC_ROOT/art"; SKIA="$SRC_ROOT/skia"
 CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"; READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"; SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-COMMON=(--target=armv7a-linux-androideabi --sysroot="$SYSROOT" -std=c++20 -fPIC -fno-exceptions -fno-rtti -shared -fuse-ld=lld -O2 -Wno-unused-parameter -Wno-deprecated-declarations)
+PLATFORM_LIB="$ANDROID_SDK_ROOT/platforms/android-35/arch-arm/usr/lib"
+NDK_CXX_LIB="$ANDROID_NDK_HOME/sources/cxx-stl/llvm-libc++/libs/armeabi-v7a"
+COMMON=(--target=armv7a-linux-androideabi35 --sysroot="$SYSROOT" -std=c++20 -fPIC -fno-exceptions -fno-rtti -shared -fuse-ld=lld -O2 -Wno-unused-parameter -Wno-deprecated-declarations -L"$PLATFORM_LIB" -L"$NDK_CXX_LIB")
 INCLUDES=(-I"$BASE/native/webview/plat_support" -I"$BASE/libs/hwui/jni" -I"$BASE/libs/hwui" -I"$BASE/libs/hwui/hwui" -I"$BASE/libs/hwui/private" -I"$BASE/libs/hwui/apex/include" -I"$NATIVE/include" -I"$NATIVE/libs/nativewindow/include" -I"$NATIVE/libs/ui/include" -I"$CORE/libutils/include" -I"$CORE/libcutils/include" -I"$LOGGING/liblog/include" -I"$LIBBASE/include" -I"$HELPER/include" -I"$HELPER/include_jni" -I"$ART/libnativeloader/include" -I"$SKIA/include" -I"$SKIA/include/core" -I"$SKIA/include/utils" -I"$SKIA/include/private" -I"$SKIA/src/core" -I"$SKIA/src/utils" -I"$SKIA/src/codec" -I"$SKIA/src/image" -I"$SKIA/src/gpu" -I"$SKIA/src/shaders")
 LINK=(-Wl,--unresolved-symbols=ignore-all -Wl,--no-rosegment -landroid -llog -ldl -lvulkan -lc++_shared)
 "$CLANG" "${COMMON[@]}" "${INCLUDES[@]}" -Wl,-soname,libwebviewchromium_loader.so "$BASE/native/webview/loader/loader.cpp" "${LINK[@]}" -o "$OUT_DIR/libwebviewchromium_loader.so"

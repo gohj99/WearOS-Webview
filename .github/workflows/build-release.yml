@@ -47,7 +47,7 @@ jobs:
           packages: platform-tools
       - name: Install pinned NDK
         shell: bash
-        run: sdkmanager "ndk;28.2.13676358"
+        run: sdkmanager "platforms;android-35" "ndk;28.2.13676358"
       - name: Build only the two WebView bridge libraries
         shell: bash
         run: |
