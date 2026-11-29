@@ -9,7 +9,7 @@ LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-
 SPECS = {
     'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**'],
     'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
-    'system_core': ['/libutils/include/utils/**', '/libcutils/include/cutils/**'],
+    'system_core': ['/libutils/include/**', '/libcutils/include/**'],
     'system_logging': ['/liblog/include/**'],
     'system_libbase': ['/include/**'],
     'libnativehelper': ['/include/**', '/include_jni/**'],
@@ -29,5 +29,10 @@ if __name__ == '__main__':
         commit = subprocess.check_output(['git', 'rev-parse', f'refs/tags/{LOCK["aosp_ref"]}^{{commit}}'], cwd=path, text=True).strip()
         run(['git', 'sparse-checkout', 'set', '--no-cone', *patterns], cwd=path); run(['git', 'checkout', '--force', commit], cwd=path)
         manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': commit, 'patterns': patterns}
+    # Skia expects this generated build-config header; the WebView bridge only
+    # needs the upstream defaults, so an empty file is the correct minimal value.
+    skia_config = args.root / 'skia' / 'include' / 'config' / 'SkUserConfig.h'
+    skia_config.parent.mkdir(parents=True, exist_ok=True)
+    skia_config.write_text('// Minimal bridge build: use Skia defaults.\n', encoding='utf-8')
     (args.root / 'minimal-source-manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding='utf-8')
     print(json.dumps(manifest, indent=2))
