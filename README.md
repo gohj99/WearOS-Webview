@@ -19,7 +19,7 @@
 
 ## GitHub Actions 构建与 Release
 
-工作流：[.github/workflows/build-release.yml](.github/workflows/build-release.yml)。`workflow_dispatch` 可手动运行；推送 `v*` 标签也会运行。默认构建后发布 **prerelease**，手动运行时可关闭发布，仅保留 Actions artifacts。
+工作流：[.github/workflows/build-release.yml](.github/workflows/build-release.yml)。每次提交并推送到 `master` 后自动编译；`workflow_dispatch` 也可手动运行。编译成功后按照模块版本发布 **prerelease**，手动运行时可关闭发布，仅保留 Actions artifacts。
 
 流水线依次执行：
 
@@ -27,7 +27,11 @@
 2. `lunch aosp_arm-trunk_staging-user`，用 AOSP Soong 编译 `libwebviewchromium_loader` 与 `libwebviewchromium_plat_support`。
 3. 检查 ELF32/ARM、SONAME、JNI_OnLoad、DT_NEEDED、强导入符号及版本是否存在于这台手表的系统库导出快照。未通过即停止。
 4. 下载固定 AOSP ARM32 独立 APK，核验 SHA-256 和 Git blob ID。不会取名称为 latest 的可变 APK。
-5. 打包 KSU ZIP、源码 manifest、构建来源、ABI 报告和 SHA256SUMS，然后上传 artifact 或创建 experimental prerelease。
+5. 打包 KSU ZIP、源码 manifest、构建来源、ABI 报告和 SHA256SUMS，上传 Actions artifact。
+6. 从 `config/build-lock.json` 的 `module_version` 取得模块版本，使用 `v<模块版本>` 作为 tag。例如当前版本对应 `v0.2.0-experimental`。
+7. 发布前查询该 tag 的 Release：已存在则成功跳过发布，保留已有 tag 和附件；不存在则在本次构建的提交上自动创建 tag，再创建 Release 并上传模块 ZIP、构建报告和校验文件。版本与 ZIP 内 `module.prop` 必须一致。
+
+无需手动打 tag。要发布下一版，更新 `module_version` 和 `module_version_code` 后提交到 `master`；同版本的新提交仍编译并保留 Actions artifact，但不会替换同版本 Release。API 认证、限流或网络错误会导致发布失败，不会当成“没有 Release”。如果只有 tag 而没有 Release，重试时仅接受指向本次构建提交的 tag，指向其它提交则停止，避免覆盖版本历史。标签推送不触发此工作流，自动创建 tag 不会递归构建。
 
 ### Runner
 

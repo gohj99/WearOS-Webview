@@ -16,19 +16,14 @@ on:
         description: 'Publish an experimental GitHub prerelease after all checks pass'
         default: true
         type: boolean
-      release_tag:
-        description: 'New release tag; leave blank to use experimental-<run number>'
-        default: ''
-        type: string
   push:
-    tags:
-      - 'v*'
+    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
-  group: gw7-webview-release-${{ github.ref }}
+  group: gw7-webview-release
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +39,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
-      REQUESTED_TAG: ${{ inputs.release_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check host prerequisites and repository tests
@@ -73,19 +67,14 @@ jobs:
             dist/release/*
           if-no-files-found: error
           retention-days: 30
-      - name: Publish experimental release
+      - name: Publish module version unless its release already exists
         if: success() && env.PUBLISH == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          tag="$REQUESTED_TAG"
-          if [[ "$GITHUB_REF_TYPE" = tag ]]; then tag="$GITHUB_REF_NAME"; fi
-          if [[ -z "$tag" ]]; then tag="experimental-$GITHUB_RUN_NUMBER"; fi
-          [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]] || { echo 'Invalid release tag'; exit 2; }
-          gh release create "$tag" dist/release/* \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "GW7 WebView $tag (experimental)" \
-            --notes-file docs/RELEASE_NOTES.md
+          python3 tools/publish_release.py \
+            --repository "$GH_REPO" --commit "$GITHUB_SHA" \
+            --artifacts dist/release --notes docs/RELEASE_NOTES.md
       - name: Retain diagnostics after failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
