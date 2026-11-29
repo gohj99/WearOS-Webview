@@ -28,6 +28,15 @@ if __name__ == '__main__':
         run(['git', 'fetch', '--depth=1', 'origin', f'refs/tags/{LOCK["aosp_ref"]}:refs/tags/{LOCK["aosp_ref"]}'], cwd=path)
         commit = subprocess.check_output(['git', 'rev-parse', f'refs/tags/{LOCK["aosp_ref"]}^{{commit}}'], cwd=path, text=True).strip()
         run(['git', 'sparse-checkout', 'set', '--no-cone', *patterns], cwd=path); run(['git', 'checkout', '--force', commit], cwd=path)
+        if name == 'system_core':
+            # These headers are included by the public utils headers; materialize
+            # them explicitly because Git's non-cone matcher treats this legacy
+            # tree's generated include layout conservatively.
+            run(['git', 'checkout', '--force', commit, '--',
+                 'libutils/include/utils/Errors.h',
+                 'libutils/include/utils/StrongPointer.h',
+                 'libutils/include/utils/Functor.h',
+                 'libutils/include/utils/Flattenable.h'], cwd=path)
         manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': commit, 'patterns': patterns}
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
