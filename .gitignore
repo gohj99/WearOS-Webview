@@ -4,6 +4,7 @@
 /test-app/build/
 /native-out/
 /aosp/
+.tmp-*/
 __pycache__/
 *.pyc
 *.so

@@ -24,7 +24,7 @@
 流水线依次执行：
 
 1. 读取 `config/build-lock.json`，同步固定 AOSP tag `android-16.0.0_r1`，保存所有项目解析后的提交 manifest。
-2. `lunch aosp_arm-trunk_staging-user`，用 AOSP Soong 编译 `libwebviewchromium_loader` 与 `libwebviewchromium_plat_support`。
+2. 在普通 `ubuntu-24.04` runner 安装锁定的 Android NDK，稀疏检出八个 AOSP 源仓库的必要头文件/源码，用 Clang 只编译 `libwebviewchromium_loader` 与 `libwebviewchromium_plat_support`。
 3. 检查 ELF32/ARM、SONAME、JNI_OnLoad、DT_NEEDED、强导入符号及版本是否存在于这台手表的系统库导出快照。未通过即停止。
 4. 下载固定 AOSP ARM32 独立 APK，核验 SHA-256 和 Git blob ID。不会取名称为 latest 的可变 APK。
 5. 打包 KSU ZIP、源码 manifest、构建来源、ABI 报告和 SHA256SUMS，上传 Actions artifact。
@@ -35,15 +35,15 @@
 
 ### Runner
 
-平台库使用 Android 私有图形/ART 接口，不能用普通 NDK 加几个头文件就宣称构建结果匹配系统。这里选择完整 AOSP 编译环境，**普通小型 `ubuntu-latest` runner 的磁盘/内存不足**。
+平台库使用 Android 私有图形/ART 接口，不能只用 NDK 公共头文件。工作流现在使用普通 `ubuntu-24.04` runner，安装 NDK `28.2.13676358`，并通过 `git clone --filter=blob:none` + sparse-checkout 只获取六个仓库的最小源码闭包；不会运行 `repo`、Soong，也不会同步完整 AOSP。
 
-默认匹配标签为 **`aosp`** 的 Linux x64 runner；可在运行工作流时输入已有的大型 runner 标签。建议 Ubuntu 22.04/24.04、64 GiB RAM、700 GiB SSD；脚本至少要求 32 GiB 额定 RAM、首次同步前 400 GiB 可用磁盘，已有树上重建时至少 120 GiB 可用。
+稀疏源码仍可能包含大量 Skia 头文件，但首次同步通常是 GiB 级以内，远低于完整 AOSP。NDK 的链接允许系统私有符号保持未定义，由手表运行时的 `libhwui`、`libui` 等库解析；CI 的导出符号检查会拦截已知 ABI 缺口。这不能证明私有结构布局和运行时行为兼容，仍需手表测试。
 
-在 GitHub 仓库 Settings → Actions → Runners 中添加 runner，附加 `aosp` 标签，并按 [AOSP 主机准备文档](https://source.android.com/docs/setup/start/requirements) 安装依赖。至少需要 `git`、`repo`、`python3`、`make`、`ninja`、`flock`、`curl`、`unzip`、`zip`、`gh`，以及 AOSP 要求的宿主构建库。CI 不修改 runner 的全局 Git 配置，不自动删除已有目录。
+普通 GitHub-hosted runner 自带 Git/Python；工作流只额外安装锁定 NDK。CI 不修改 runner 的全局 Git 配置。
 
-`GW7_AOSP_DIR` 可指向专用 AOSP 目录以保留源码和增量输出；默认位于 runner 临时目录。此目录须专供本项目，脚本通过文件锁防止并发使用，并拒绝带本地修改的源码树。不要在此放自己的开发改动。
+`GW7_MINIMAL_SRC_DIR` 可指向 runner 临时目录以缓存稀疏源码；该目录须专供本项目。
 
-构建结束的模块名为 `WearOS-Webview-0.2.0-experimental-arm32.zip`。**Release 的出现只代表源码编译和静态检查通过，并不等于实机验证通过。** 失败时可查看构建日志；有 ABI 报告时也会上传诊断 artifact。
+构建结束的模块名为 `WearOS-Webview-0.2.0-experimental-arm32.zip`。**Release 的出现只代表最小源码编译和静态检查通过，并不等于实机验证通过。** 失败时可查看构建日志；有 ABI 报告时也会上传诊断 artifact。
 
 ## APK 与平台库的边界
 
@@ -58,7 +58,7 @@
 
 这是 AOSP 旧版开发测试预编译包。Chromium 官方文档明确说明这类包不定期更新，可能有已知安全问题。适合作为恢复链路的固定测试输入，**不作为长期联网使用的更新方案**。下一步应构建和审核近期稳定版 ARM32 `system_webview_apk`，独立维护来源、签名和兼容测试；本工作流只构建两个平台桥接库，不构建 Chromium APK。
 
-两个 `.so` 并不是 APK 内的 Chromium 引擎，而是系统桥接层。CI 从同一 Android 16 tag 构建，避免拼接其他 Android 版本的系统库。它们仍是 AOSP 构建，**不是三星同源构建**；即使符号和版本全部一致，私有 C++ 结构布局和行为也可能不同。不会替换 `libhwui`、ART、`libui` 等三星系统依赖。
+两个 `.so` 并不是 APK 内的 Chromium 引擎，而是系统桥接层。CI 从同一 Android 16 tag 的最小源码闭包构建，避免拼接其他 Android 版本的系统库。它们仍是 AOSP 源码构建，**不是三星同源构建**；即使符号和版本全部一致，私有 C++ 结构布局和行为也可能不同。不会替换 `libhwui`、ART、`libui` 等三星系统依赖。
 
 ## 模块结构和安装行为
 

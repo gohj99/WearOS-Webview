@@ -48,7 +48,7 @@
 
 ## 尚待完成
 
-1. 在已配置 AOSP 大型 runner 上完成首次 Actions 编译，处理真实编译或 ABI 审计错误；本地 Windows 未执行完整 AOSP 编译。
+1. 在普通 GitHub-hosted runner 上完成首次最小源码 Actions 编译，处理真实编译或 ABI 审计错误；本地 Windows 未执行 Android NDK 交叉编译。
 2. 确认开机早期挂载、实际 SELinux 标签以及目标 app 的可见性。
 3. 在明确的恢复入口下验证库/JNI加载、提供程序有效性、RELRO 和真实页面。
 4. 验证后更新到近期稳定 ARM32 WebView；旧版固定预编译包仅用于恢复链路测试。

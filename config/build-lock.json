@@ -1,7 +1,18 @@
 {
   "aosp_manifest_url": "https://android.googlesource.com/platform/manifest",
   "aosp_ref": "android-16.0.0_r1",
-  "lunch_target": "aosp_arm-trunk_staging-user",
+  "minimal_build": true,
+  "minimal_source_repos": {
+    "frameworks_base": "https://android.googlesource.com/platform/frameworks/base",
+    "frameworks_native": "https://android.googlesource.com/platform/frameworks/native",
+    "system_core": "https://android.googlesource.com/platform/system/core",
+    "system_logging": "https://android.googlesource.com/platform/system/logging",
+    "system_libbase": "https://android.googlesource.com/platform/system/libbase",
+    "libnativehelper": "https://android.googlesource.com/platform/libnativehelper",
+    "art": "https://android.googlesource.com/platform/art",
+    "skia": "https://android.googlesource.com/platform/external/skia"
+  },
+  "minimal_ndk": "28.2.13676358",
   "module_version": "0.2.0-experimental",
   "module_version_code": 2,
   "apk_url": "https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android16-release/134.0.6998.39/arm/webview.apk?format=TEXT",

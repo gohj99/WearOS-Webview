@@ -3,11 +3,6 @@ name: Build ARM32 WebView platform libraries and KSU module
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: 'Linux x64 runner label (AOSP needs 400 GiB free and 32+ GiB RAM)'
-        required: true
-        default: aosp
-        type: string
       jobs:
         description: 'Parallel build jobs (1-64)'
         default: '8'
@@ -28,10 +23,8 @@ concurrency:
 
 jobs:
   build:
-    # Register a Linux x64 runner with label "aosp". A paid large hosted runner
-    # label can also be entered at dispatch. No small-runner disk-space hacks.
-    runs-on: ${{ inputs.runner || 'aosp' }}
-    timeout-minutes: 360
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     permissions:
       contents: write
     env:
@@ -45,17 +38,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          command -v repo
           command -v gh
           python3 -m unittest discover -s tests -v
           bash -n ci/build-platform.sh
-      - name: Sync fixed Android 16 source and build both platform libraries
+      - name: Install Android NDK for minimal bridge build
+        uses: android-actions/setup-android@v3
+      - name: Install pinned NDK
         shell: bash
-        run: bash ci/build-platform.sh
+        run: sdkmanager "platforms;android-35" "ndk;28.2.13676358"
+      - name: Build only the two WebView bridge libraries
+        shell: bash
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+          bash ci/build-platform.sh
       - name: Download pinned ARM32 APK and package audited module
         shell: bash
         run: |
           set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
           python3 tools/download_candidate.py
           python3 tools/package_release.py --native-dir native-out
       - name: Upload build reports and module ZIP
@@ -82,5 +82,5 @@ jobs:
           name: gw7-webview-build-diagnostics
           path: |
             native-out/*.json
-            native-out/resolved-manifest.xml
+            native-out/provenance.json
           if-no-files-found: ignore

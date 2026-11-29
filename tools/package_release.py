@@ -18,11 +18,14 @@ def release_entries(native):
         raise ValueError('Native ABI audit did not pass')
     if audit['firmware'] != baseline['firmware'] or provenance['build_lock'] != lock:
         raise ValueError('Audit/provenance belongs to another firmware or source configuration')
-    required_files = {'libwebviewchromium_loader.so', 'libwebviewchromium_plat_support.so', 'resolved-manifest.xml', 'elf-audit.json'}
+    required_files = {'libwebviewchromium_loader.so', 'libwebviewchromium_plat_support.so', 'minimal-source-manifest.json', 'elf-audit.json'}
     if set(provenance['files']) != required_files:
         raise ValueError('Provenance is incomplete')
     for name, expected in provenance['files'].items():
-        if Path(name).name != name or hashlib.sha256((native / name).read_bytes()).hexdigest() != expected:
+        if Path(name).name != name:
+            raise ValueError('Unsafe provenance filename: ' + name)
+        source = native / name
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != expected:
             raise ValueError('Provenance checksum mismatch: ' + name)
     entries = {}
     for name in ['libwebviewchromium_loader.so', 'libwebviewchromium_plat_support.so']:
@@ -88,8 +91,11 @@ if __name__ == '__main__':
         assert 'skip_mount' not in archive.namelist()
         assert 'sepolicy.rule' not in archive.namelist()
         assert 'post-fs-data.sh' not in archive.namelist()
-    for name in ['provenance.json', 'elf-audit.json', 'resolved-manifest.xml']:
+    for name in ['provenance.json', 'elf-audit.json']:
         shutil.copy2(args.native_dir / name, out / name)
+    source_manifest = args.native_dir / 'minimal-source-manifest.json'
+    if source_manifest.is_file():
+        shutil.copy2(source_manifest, out / source_manifest.name)
     hashes = ''.join(hashlib.sha256(item.read_bytes()).hexdigest() + '  ' + item.name + '\n'
                      for item in sorted(out.iterdir()) if item.is_file())
     (out / 'SHA256SUMS').write_text(hashes, encoding='utf-8')

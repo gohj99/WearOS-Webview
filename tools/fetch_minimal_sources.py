@@ -1,0 +1,31 @@
+"""Sparse-check out only the source/header closure needed by WebView bridges."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-8'))
+SPECS = {
+    'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**'],
+    'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
+    'system_core': ['/libutils/include/**', '/libcutils/include/**'],
+    'system_logging': ['/liblog/include/**'],
+    'system_libbase': ['/include/**'],
+    'libnativehelper': ['/include/**', '/include_jni/**'],
+    'art': ['/libnativeloader/**'],
+    'skia': ['/LICENSE', '/include/**', '/src/**'],
+}
+def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(); parser.add_argument('--root', type=Path, required=True); parser.add_argument('--ref', required=True); args = parser.parse_args()
+    if args.ref != LOCK['minimal_ndk']: raise SystemExit('NDK version is not the locked minimal build version')
+    args.root.mkdir(parents=True, exist_ok=True); manifest = {}
+    for name, patterns in SPECS.items():
+        path = args.root / name; url = LOCK['minimal_source_repos'][name]
+        if not (path / '.git').is_dir(): run(['git', 'clone', '--filter=blob:none', '--no-checkout', '--depth=1', '--branch', LOCK['aosp_ref'], url, str(path)])
+        else: run(['git', 'fetch', '--depth=1', 'origin', LOCK['aosp_ref']], cwd=path)
+        run(['git', 'sparse-checkout', 'set', '--no-cone', *patterns], cwd=path); run(['git', 'checkout', '--force', 'FETCH_HEAD'], cwd=path)
+        manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=path, text=True).strip(), 'patterns': patterns}
+    (args.root / 'minimal-source-manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding='utf-8')
+    print(json.dumps(manifest, indent=2))
