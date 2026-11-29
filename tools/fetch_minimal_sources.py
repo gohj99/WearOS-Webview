@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import posixpath
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-8'))
@@ -42,7 +43,7 @@ def materialize(repo, commit, relative, output_root=None):
         if mode == '120000':
             link = data.decode('utf-8').strip()
             parent = str(Path(path).parent)
-            linked = str(Path(parent) / link)
+            linked = posixpath.normpath(posixpath.join(parent, link))
             return blob(linked, seen)
         return data
     target.write_bytes(blob(actual, set()))
