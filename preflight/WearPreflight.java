@@ -18,6 +18,7 @@ public final class WearPreflight {
     static final int MAX_DEX = 64 * 1024 * 1024;
     static final Map<String, Set<String>> methods = new HashMap<>();
     static boolean startup, publishes;
+    static String providerAction;
 
     static void require(boolean value, String message) throws IOException {
         if (!value) throw new IOException(message);
@@ -153,14 +154,30 @@ public final class WearPreflight {
             }
         }
     }
+    static boolean frameworkComplete() {
+        Set<String> factory=methods.getOrDefault(FACTORY,Collections.emptySet());
+        Set<String> loader=methods.getOrDefault(LOADER,Collections.emptySet());
+        return startup && publishes &&
+            factory.containsAll(Arrays.asList("getProvider","prepareWebViewInZygote")) &&
+            loader.containsAll(Arrays.asList("reserveAddressSpaceInZygote", "nativeReserveAddressSpace(J)Z",
+                "nativeCreateRelroFile(Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)Z",
+                "nativeLoadWithRelroFile(Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)I")) &&
+            methods.entrySet().stream().anyMatch(e->e.getKey().startsWith("Lcom/android/server/webkit/WebViewUpdateServiceImpl")&&e.getValue().size()>=3);
+    }
     static void jars(List<String> paths) throws IOException {
-        require(paths.size()<=64,"Too many classpath JARs");
-        int total=0;
+        // OEM classpaths can contain more than 64 entries. Bound the supplied
+        // list separately from files actually scanned, and stop once all the
+        // required definitions/code were found in the priority framework JARs.
+        require(paths.size()<=256,"Too many classpath entries");
+        int total=0, scanned=0;
         for(String path:paths) {
+            if(frameworkComplete()) break;
             File f=new File(path); if(!f.isFile()) continue;
+            require(++scanned<=64,"Framework definitions not found within 64 scanned JARs");
             try(ZipFile zip=new ZipFile(f)) {
                 Enumeration<? extends ZipEntry> list=zip.entries();
                 while(list.hasMoreElements()) {
+                    if(frameworkComplete()) break;
                     ZipEntry e=list.nextElement();
                     if(!e.getName().matches("classes[0-9]*\\.dex")) continue;
                     require(e.getSize()>0 && e.getSize()<=MAX_DEX,"DEX too large: "+path);
@@ -183,14 +200,60 @@ public final class WearPreflight {
         require(startup,"SystemServer feature check + WebView service startup code not recognized");
         boolean impl=methods.entrySet().stream().anyMatch(e->e.getKey().startsWith("Lcom/android/server/webkit/WebViewUpdateServiceImpl")&&e.getValue().size()>=3);
         require(impl,"WebView update implementation class/code missing");
+        ok("framework scan: "+scanned+" JARs, "+total+" decompressed DEX bytes");
         ok("DEX class definitions, native signatures, Binder publication and startup references");
     }
     static Object call(Object o, Class<?> base, String method, Class<?>[] types, Object... args) throws Exception {
         Method m=base.getDeclaredMethod(method,types); m.setAccessible(true); return m.invoke(o,args);
     }
+    static void prepareLooper() throws Exception {
+        // app_process does not perform ActivityThread.main() preparation.
+        // ActivityThread.systemMain() immediately constructs Handler objects.
+        Class<?> looper=Class.forName("android.os.Looper");
+        if(call(null,looper,"getMainLooper",new Class<?>[0])==null) {
+            require(call(null,looper,"myLooper",new Class<?>[0])==null,
+                    "Unexpected existing Looper without a main Looper");
+            call(null,looper,"prepareMainLooper",new Class<?>[0]);
+        }
+    }
+    static String provider(Object pm, boolean forceSupply) throws Exception {
+        // Only NameNotFoundException means absent. Remote/Binder, permission and
+        // reflection errors must propagate, never fall back to overwriting APKs.
+        Object info;
+        try {
+            info=call(pm,Class.forName("android.content.pm.PackageManager"),"getApplicationInfo",
+                    new Class<?>[]{String.class,int.class},"com.android.webview",128);
+        } catch(InvocationTargetException e) {
+            Throwable cause=e.getCause();
+            if(cause!=null && Class.forName("android.content.pm.PackageManager$NameNotFoundException").isInstance(cause)) {
+                ok("provider absent (PackageManager API confirmed)");
+                return "supply";
+            }
+            throw e;
+        }
+        require(info!=null,"PackageManager returned no ApplicationInfo; package state unknown");
+        Class<?> appInfo=Class.forName("android.content.pm.ApplicationInfo");
+        require((appInfo.getField("flags").getInt(info)&1)!=0,"Existing com.android.webview is data-only; review/remove it first");
+        Object metadata=appInfo.getField("metaData").get(info);
+        require(metadata!=null,"Existing provider has no WebView metadata");
+        Object library=call(metadata,Class.forName("android.os.BaseBundle"),"getString",
+                new Class<?>[]{String.class},"com.android.webview.WebViewLibrary");
+        require("libwebviewchromium.so".equals(library),"Existing provider uses an unreviewed native library contract");
+        String action=forceSupply?"supply":"reuse";
+        ok("existing system provider confirmed; action="+action);
+        return action;
+    }
+    static void writeProviderState(String path, String action) throws IOException {
+        require(path!=null && !path.isEmpty(),"Missing provider result path");
+        require("supply".equals(action)||"reuse".equals(action),"Invalid provider result");
+        try(FileOutputStream out=new FileOutputStream(path)) {
+            out.write((action+"\n").getBytes(StandardCharsets.US_ASCII));
+            out.getFD().sync();
+        }
+    }
     static void candidate(Object pm) throws Exception {
         String path=System.getenv("WEAR_WEBVIEW_APK");
-        if(path==null || path.isEmpty()) return;
+        require(path!=null && !path.isEmpty(),"Missing bundled APK path for supply action");
         Object pkg=call(pm,Class.forName("android.content.pm.PackageManager"),"getPackageArchiveInfo",
                 new Class<?>[]{String.class,int.class},path,128);
         require(pkg!=null,"Bundled APK cannot be parsed by this firmware");
@@ -233,6 +296,7 @@ public final class WearPreflight {
         ok("bundled APK metadata, ABIs and native ELF page alignment");
     }
     static void androidResources() throws Exception {
+        prepareLooper();
         Class<?> thread=Class.forName("android.app.ActivityThread");
         Object main=call(null,thread,"systemMain",new Class<?>[0]);
         Object context=call(main,thread,"getSystemContext",new Class<?>[0]);
@@ -260,23 +324,8 @@ public final class WearPreflight {
             }
         } finally { call(xml,Class.forName("android.content.res.XmlResourceParser"),"close",new Class<?>[0]); }
         require(provider,"Effective OEM provider list does not allow com.android.webview by default");
-        // An existing factory provider is retained, never downgraded. A data-only
-        // APK can have an incompatible signature/dependency chain: do not bypass
-        // that by planting a different system APK underneath it.
-        try {
-            Object info=call(pm,Class.forName("android.content.pm.PackageManager"),"getApplicationInfo",
-                    new Class<?>[]{String.class,int.class},"com.android.webview",128);
-            Class<?> appInfo=Class.forName("android.content.pm.ApplicationInfo");
-            require((appInfo.getField("flags").getInt(info)&1)!=0,"Existing com.android.webview is data-only; review/remove it first");
-            Object metadata=appInfo.getField("metaData").get(info);
-            require(metadata!=null,"Existing provider has no WebView metadata");
-            Object library=call(metadata,Class.forName("android.os.BaseBundle"),"getString",
-                    new Class<?>[]{String.class},"com.android.webview.WebViewLibrary");
-            require("libwebviewchromium.so".equals(library),"Existing provider uses an unreviewed native library contract");
-        } catch(InvocationTargetException e) {
-            if(!e.getCause().getClass().getName().endsWith("NameNotFoundException")) throw e;
-        }
-        candidate(pm);
+        providerAction=provider(pm,"true".equals(System.getenv("WEAR_WEBVIEW_FORCE_PROVIDER")));
+        if("supply".equals(providerAction)) candidate(pm);
         ok("watch feature and effective provider configuration");
     }
     public static void main(String[] args) {
@@ -285,10 +334,15 @@ public final class WearPreflight {
             if(args[0].equals("--device")) androidResources();
             else require(args[0].equals("--dex"),"Unknown mode");
             jars(Arrays.asList(args).subList(1,args.length));
+            if(args[0].equals("--device")) {
+                writeProviderState(System.getenv("WEAR_WEBVIEW_PROVIDER_STATE"),providerAction);
+            }
             System.out.println("PREFLIGHT_JAVA_PASS (rendering and OEM control flow still require boot testing)");
+            System.exit(0);
         } catch(Throwable e) {
             while(e instanceof InvocationTargetException && e.getCause()!=null) e=e.getCause();
             System.err.println("FAIL "+e.getClass().getSimpleName()+": "+e.getMessage());
+            e.printStackTrace(System.err);
             System.exit(1);
         }
     }

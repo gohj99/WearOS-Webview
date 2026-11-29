@@ -2,7 +2,7 @@
 
 为 Android 16 / SDK 36 的 Wear OS 恢复系统 WebView 的实验性 KernelSU 模块。**从 0.3 起取消型号、固件指纹、framework/services JAR 和系统库哈希白名单，改为安装时检查本机能力。** 一个 ZIP 包含 ARM32 和 ARM64 候选，适配 `zygote32`、`zygote64`、`zygote64_32`、`zygote32_64`。
 
-目标是尽可能支持不同厂商、型号及 Android 16 固件，不能保证所有 Wear OS 16 都有恢复所需的基础代码。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 目前没有新版模块的实机运行结果。
+目标是尽可能支持不同厂商、型号及 Android 16 固件，不能保证所有 Wear OS 16 都有恢复所需的基础代码。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 0.3.2 已在 SM-L315F 的实际 KSU root 环境中通过 Java 预检、两个桥接库的原生链接检查，以及 KSU BusyBox 下的临时目录安装脚本测试（`STAGING_SCRIPT_PASS`）。该测试未启用模块，重启后的服务/provider 和页面渲染尚未验证。
 
 > 0.2.0 的兼容头含有不完整的 GraphicBuffer/Canvas 实现，符号检查无法识别这些问题，不建议使用。0.3 移除了这些占位实现：使用完整的 AOSP Canvas 声明，并用 AHardwareBuffer 实现旧图形缓冲回调，不再伪造 `sp`、`std::string` 或分配私有 GraphicBuffer 对象。
 
@@ -22,9 +22,11 @@
 | 新装 APK | 由本机包解析器检查包名、minSdk/targetSdk 和 WebView 元数据，并核对所需 ABI、ELF 页面对齐 |
 | 模块输入 | 执行辅助程序前校验整个发布输入的 SHA-256 |
 
-JAR 扫描最多 64 个 classpath 文件、每个 DEX 64 MiB、总计 256 MiB；Java 预检最多 60 秒、每次原生链接预检最多 20 秒。只有代码引用但无类定义、DEX 已从 JAR 剥离、方法签名不匹配、厂商裁掉服务，都会给出具体失败原因。**代码引用检查不等同于控制流分析：厂商可能还有额外条件，须重启后核实实际服务启动。**
+最多接收 256 个 classpath 路径，优先检查 framework/services JAR；找到全部所需证据后停止，不要求扫描整条 classpath。实际读取最多 64 个文件、每个 DEX 64 MiB、总计 256 MiB；Java 预检最多 60 秒、每次原生链接预检最多 20 秒。只有代码引用但无类定义、DEX 已从 JAR 剥离、方法签名不匹配、厂商裁掉服务，都会给出具体失败原因。**代码引用检查不等同于控制流分析：厂商可能还有额外条件，须重启后核实实际服务启动。**
 
 预检不加载 WebView、不启动/修改 system_server、不安装辅助 APK。它通过单独的 `app_process` 读取系统资源；隐藏 API/SELinux/命名空间限制导致无法确认时会停止，不尝试放宽策略。原生链接检查只验证 root 进程可见的依赖；普通应用的 linker namespace 和 SELinux 必须由重启后的测试验证。
+
+0.3.2 修正管理器安装时 `pm path` 的 Binder ShellCommand 事务失败：安装阶段不再调用 `pm/cmd package`，而是由检查器直接调用 PackageManager API，只有明确的 `NameNotFoundException` 才视为未安装。查询或权限错误保留原因并停止，不误判为空包列表。检查器先准备主 Looper，全部检查通过后才写入 `provider-state.txt`（`supply` 或 `reuse`），安装脚本验证该结果再决定是否放入 APK。
 
 不再绑定 Magic Mount-rs 的包名或版本号。支持当前 KSU 已选择的挂载 metamodule；如果没有 metamodule，则要求该 KSU 分支自身提供早期系统挂载。选中的 metamodule 禁用/待卸载时停止。安装脚本无法证明下一次开机的挂载时序，因此会记录 backend，并要求重启后验证。**feature XML 和系统应用必须在 PackageManager 扫描和 SystemServer 启动前挂载。**
 
@@ -58,7 +60,7 @@ JAR 扫描最多 64 个 classpath 文件、每个 DEX 64 MiB、总计 256 MiB；
 
 每次推送 `master` 自动编译、上传 Actions artifact，再根据 `module_version` 发布 Release。标题为 `WearOS-Webview v<版本号>`，不附加 experimental 标签，也不自动标记为 prerelease。相同版本的 Release 已存在则跳过且不覆盖；不存在则创建本次提交的 tag、Release 并上传 ZIP/报告/SHA256SUMS。升级须同时更新 `module_version` 和 `module_version_code`。`workflow_dispatch` 可以关闭发布。
 
-产物：`WearOS-Webview-0.3.1.zip`。模块显示名称为 `WearOS-Webview`，内部 ID 为 `wearos_webview`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
+产物：`WearOS-Webview-0.3.2.zip`。模块显示名称为 `WearOS-Webview`，内部 ID 为 `wearos_webview`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
 
 ```text
 customize.sh / preflight.jar         # 安装时能力检查
@@ -69,7 +71,7 @@ system/etc/permissions/android.software.webview.xml
 system/etc/public.libraries.txt      # 从本机列表复制、合并，保留 OEM 其它条目
 system/lib[64]/*.so                  # 安装时仅写入缺少的桥接库
 system/app/WearOSWebview/WearOSWebview.apk # 只在没有现成 provider 时生成
-bin/link-probe-* / preflight.log / verify.sh
+bin/link-probe-* / preflight.log / provider-state.txt / verify.sh
 module.prop                         # id=wearos_webview; name=WearOS-Webview
 ```
 

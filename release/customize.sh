@@ -28,15 +28,17 @@ fi
 echo WV_PREFLIGHT_BEGIN > "$WV_LOG"
 echo "SDK=36 zygote=$(getprop ro.zygote) ABIs=$WV_ABIS" >> "$WV_LOG"
 echo "Model=$(getprop ro.product.model) fingerprint=$(getprop ro.build.fingerprint)" >> "$WV_LOG"
-WV_EXISTING=$(pm path com.android.webview 2>> "$WV_LOG")
-case "$WV_EXISTING" in package:*|'') ;; *) abort "Cannot query existing WebView package: $WV_EXISTING" ;; esac
 WV_PREVIOUS_MODULE=/data/adb/modules/wearos_webview
-WV_SUPPLY_PROVIDER=false
-if [ -z "$WV_EXISTING" ] || [ -f "$WV_PREVIOUS_MODULE/system/app/WearOSWebview/WearOSWebview.apk" ]; then
-  WV_SUPPLY_PROVIDER=true
+WV_FORCE_PROVIDER=false
+if [ -f "$WV_PREVIOUS_MODULE/system/app/WearOSWebview/WearOSWebview.apk" ]; then
+  WV_FORCE_PROVIDER=true
 fi
-WV_CANDIDATE=
-[ "$WV_SUPPLY_PROVIDER" != true ] || WV_CANDIDATE="$MODPATH/payload/webview-$WV_APK.apk"
+WV_CANDIDATE="$MODPATH/payload/webview-$WV_APK.apk"
+WV_PROVIDER_STATE="$MODPATH/provider-state.txt"
+# pm/cmd package passes installer FDs through a Binder ShellCommand transaction.
+# Query PackageManager directly in the Java checker instead. Never interpret a
+# failed transaction or a missing result as an absent provider.
+rm -f "$WV_PROVIDER_STATE" || abort "Cannot clear previous provider preflight result."
 case "$(getprop ro.zygote)" in
   zygote64*) WV_WATCHDOG="$MODPATH/payload/arm64-v8a/link-probe" ;;
   *) WV_WATCHDOG="$MODPATH/payload/armeabi-v7a/link-probe" ;;
@@ -64,10 +66,16 @@ done
 IFS=$WV_OLD_IFS
 # This is an isolated process: it does not initialize WebView or publish a
 # system service. Read effective OEM resources instead of grepping APK strings.
-if ! CLASSPATH="$MODPATH/preflight.jar" WEAR_WEBVIEW_APK="$WV_CANDIDATE" WEAR_WEBVIEW_ABIS="$WV_ABIS" "$WV_WATCHDOG" --run 60 "$WV_PROCESS" /system/bin org.wearos.webview.WearPreflight --device $WV_ARGS >> "$WV_LOG" 2>&1; then
+if ! CLASSPATH="$MODPATH/preflight.jar" WEAR_WEBVIEW_APK="$WV_CANDIDATE" WEAR_WEBVIEW_ABIS="$WV_ABIS" WEAR_WEBVIEW_PROVIDER_STATE="$WV_PROVIDER_STATE" WEAR_WEBVIEW_FORCE_PROVIDER="$WV_FORCE_PROVIDER" "$WV_WATCHDOG" --run 60 "$WV_PROCESS" /system/bin org.wearos.webview.WearPreflight --device $WV_ARGS </dev/null >> "$WV_LOG" 2>&1; then
   tail -n 14 "$WV_LOG"
   abort "Framework/provider preflight failed. Read preflight.log above; no feature was mounted."
 fi
+WV_PROVIDER_ACTION=$(cat "$WV_PROVIDER_STATE" 2>> "$WV_LOG")
+case "$WV_PROVIDER_ACTION" in
+  supply) WV_SUPPLY_PROVIDER=true ;;
+  reuse) WV_SUPPLY_PROVIDER=false ;;
+  *) abort "No valid provider result from preflight; package state is unknown. See preflight.log." ;;
+esac
 
 if [ -e /data/adb/metamodule ]; then
   [ ! -f /data/adb/metamodule/disable ] || abort "Selected mounting metamodule is disabled."
@@ -124,7 +132,7 @@ done
 # Do not shadow an OEM or user-installed provider with an older test APK.
 if [ "$WV_SUPPLY_PROVIDER" != true ]; then
   ui_print "Existing com.android.webview detected: retaining it (no APK replacement)."
-  echo "PROVIDER_REUSE $WV_EXISTING" >> "$WV_LOG"
+  echo 'PROVIDER_REUSE com.android.webview (PackageManager API confirmed)' >> "$WV_LOG"
 else
   mkdir -p "$MODPATH/system/app/WearOSWebview"
   cp "$MODPATH/payload/webview-$WV_APK.apk" "$MODPATH/system/app/WearOSWebview/WearOSWebview.apk" || abort "Cannot stage WebView APK."

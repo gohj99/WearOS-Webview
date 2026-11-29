@@ -114,5 +114,14 @@ class DexChecks(unittest.TestCase):
         with zipfile.ZipFile(jar,'w') as z:z.writestr('classes.dex',b'dex\n039\0'+bytes(104))
         result=subprocess.run([JAVA,'-cp',str(self.classes),'org.wearos.webview.WearPreflight','--dex',str(jar)],capture_output=True,text=True)
         self.assertNotEqual(result.returncode,0);self.assertIn('Malformed DEX',result.stderr)
+    def test_long_oem_classpath_stops_after_complete_framework(self):
+        jar=self.classes/'priority.jar'
+        bad=self.classes/'unrelated.jar'
+        with zipfile.ZipFile(jar,'w') as z:z.writestr('classes.dex',dex_fixture())
+        bad.write_bytes(b'Unrelated JAR must not be opened after evidence is complete')
+        result=subprocess.run([JAVA,'-cp',str(self.classes),'org.wearos.webview.WearPreflight','--dex',str(jar),
+                               *[str(bad)]*100],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('framework scan: 1 JARs',result.stdout)
 
 if __name__=='__main__':unittest.main()
