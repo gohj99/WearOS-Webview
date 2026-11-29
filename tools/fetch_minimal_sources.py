@@ -22,6 +22,8 @@ def materialize(repo, commit, relative):
     target = repo / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{relative}'], cwd=repo))
+    if not target.is_file():
+        raise RuntimeError(f'Failed to materialize {target}')
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(); parser.add_argument('--root', type=Path, required=True); parser.add_argument('--ref', required=True); args = parser.parse_args()
     if args.ref != LOCK['minimal_ndk']: raise SystemExit('NDK version is not the locked minimal build version')
