@@ -84,6 +84,10 @@ if __name__ == '__main__':
     system = compat / 'system'
     system.mkdir(parents=True, exist_ok=True)
     (system / 'graphics-base.h').write_text('''#pragma once\n#include <stdint.h>\ntypedef int32_t android_dataspace;\ntypedef int32_t android_transform_t;\n''', encoding='utf-8')
+    ui = compat / 'ui'
+    ui.mkdir(parents=True, exist_ok=True)
+    (ui / 'GraphicBuffer.h').write_text('''#pragma once\n#include <stdint.h>\n#include <utils/Errors.h>\nnamespace android {\nclass GraphicBuffer {\n public:\n  static constexpr int USAGE_HW_TEXTURE = 0x00000100;\n  static constexpr int USAGE_SW_READ_OFTEN = 0x00000003;\n  static constexpr int USAGE_SW_WRITE_OFTEN = 0x00000030;\n  GraphicBuffer(uint32_t, uint32_t, int, uint64_t);\n  status_t initCheck() const;\n  status_t lock(int, void**);\n  status_t unlock();\n  void* getNativeBuffer() const;\n  uint32_t getStride() const;\n};\n}\n''', encoding='utf-8')
+    (compat / 'GraphicsJNI.h').write_text('''#pragma once\n#include <jni.h>\nclass SkCanvasState;\nnamespace android {\nclass Canvas {\n public:\n  virtual ~Canvas() = default;\n  virtual SkCanvasState* captureCanvasState() const { return nullptr; }\n};\n}\nclass GraphicsJNI {\n public:\n  static android::Canvas* getNativeCanvas(JNIEnv*, jobject);\n};\n''', encoding='utf-8')
     # Asset.h references this IncFS pointer wrapper only in declarations. The
     # Android 16 source closure does not ship a standalone public header at the
     # old path, so provide the minimal declaration needed by this bridge build.
