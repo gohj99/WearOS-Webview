@@ -9,7 +9,7 @@ LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-
 SPECS = {
     'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**'],
     'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
-    'system_core': ['/libutils/include/**', '/libcutils/include/**'],
+    'system_core': ['/libutils/include/utils/**', '/libcutils/include/cutils/**'],
     'system_logging': ['/liblog/include/**'],
     'system_libbase': ['/include/**'],
     'libnativehelper': ['/include/**', '/include_jni/**'],
