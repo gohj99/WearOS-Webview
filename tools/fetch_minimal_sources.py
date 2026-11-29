@@ -9,12 +9,12 @@ LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-
 SPECS = {
     'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**'],
     'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
-    'system_core': ['/libutils/include/**', '/libcutils/include/**'],
+    'system_core': ['/libutils/include/**', '/libutils/include/utils/Errors.h', '/libcutils/include/**'],
     'system_logging': ['/liblog/include/**'],
     'system_libbase': ['/include/**'],
     'libnativehelper': ['/include/**', '/include_jni/**'],
     'art': ['/libnativeloader/**'],
-    'skia': ['/LICENSE', '/include/**', '/src/**'],
+    'skia': ['/LICENSE', '/include/**', '/src/**', '/modules/skcms/**'],
 }
 def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
 if __name__ == '__main__':
