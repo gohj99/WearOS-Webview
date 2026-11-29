@@ -22,7 +22,12 @@ def materialize(repo, commit, relative):
     target = repo / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     candidates = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', commit], cwd=repo, text=True).splitlines()
-    actual = next((x for x in candidates if x == relative or x.endswith('/' + Path(relative).name)), None)
+    name = Path(relative).name
+    actual = next((x for x in candidates if x == relative), None)
+    if actual is None and relative.startswith('libutils/include/utils/'):
+        actual = next((x for x in candidates if x == 'libutils/binder/include/utils/' + name), None)
+    if actual is None:
+        actual = next((x for x in candidates if x.endswith('/' + name)), None)
     if actual is None:
         raise RuntimeError(f'Header missing from {repo}: {relative}')
     target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{actual}'], cwd=repo))
