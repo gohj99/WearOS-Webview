@@ -93,7 +93,7 @@ if __name__ == '__main__':
     graphic_text = graphic_buffer.read_text(encoding='utf-8')
     graphic_text = graphic_text.replace(
         '#include <stdint.h>',
-        '#include <stdint.h>\nnamespace std { inline namespace __1 {\n'
+        '#include <stdint.h>\nnamespace std { namespace __1 {\n'
         'template <typename T> struct char_traits {};\n'
         'template <typename T> struct allocator {};\n'
         'template <typename C, typename T = char_traits<C>, typename A = allocator<C>>\n'
