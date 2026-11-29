@@ -23,9 +23,11 @@ if __name__ == '__main__':
     args.root.mkdir(parents=True, exist_ok=True); manifest = {}
     for name, patterns in SPECS.items():
         path = args.root / name; url = LOCK['minimal_source_repos'][name]
-        if not (path / '.git').is_dir(): run(['git', 'clone', '--filter=blob:none', '--no-checkout', '--depth=1', '--branch', LOCK['aosp_ref'], url, str(path)])
-        else: run(['git', 'fetch', '--depth=1', 'origin', LOCK['aosp_ref']], cwd=path)
-        run(['git', 'sparse-checkout', 'set', '--no-cone', *patterns], cwd=path); run(['git', 'checkout', '--force', 'FETCH_HEAD'], cwd=path)
-        manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=path, text=True).strip(), 'patterns': patterns}
+        if not (path / '.git').is_dir():
+            run(['git', 'clone', '--filter=blob:none', '--no-checkout', url, str(path)])
+        run(['git', 'fetch', '--depth=1', 'origin', f'refs/tags/{LOCK["aosp_ref"]}:refs/tags/{LOCK["aosp_ref"]}'], cwd=path)
+        commit = subprocess.check_output(['git', 'rev-parse', f'refs/tags/{LOCK["aosp_ref"]}^{{commit}}'], cwd=path, text=True).strip()
+        run(['git', 'sparse-checkout', 'set', '--no-cone', *patterns], cwd=path); run(['git', 'checkout', '--force', commit], cwd=path)
+        manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': commit, 'patterns': patterns}
     (args.root / 'minimal-source-manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding='utf-8')
     print(json.dumps(manifest, indent=2))
