@@ -7,7 +7,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-8'))
 SPECS = {
-    'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**'],
+    'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**', '/libs/androidfw/**'],
     'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
     'system_core': ['/libutils/include/**', '/libutils/include/utils/Errors.h', '/libcutils/include/**'],
     'system_logging': ['/liblog/include/**'],
@@ -33,7 +33,19 @@ def materialize(repo, commit, relative, output_root=None):
         actual = next((x for x in candidates if x.endswith('/' + name)), None)
     if actual is None:
         raise RuntimeError(f'Header missing from {repo}: {relative}')
-    target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{actual}'], cwd=repo))
+    def blob(path, seen):
+        if path in seen:
+            raise RuntimeError('Symlink cycle: ' + path)
+        seen.add(path)
+        mode = subprocess.check_output(['git', 'ls-tree', commit, '--', path], cwd=repo, text=True).split()[0]
+        data = subprocess.check_output(['git', 'show', f'{commit}:{path}'], cwd=repo)
+        if mode == '120000':
+            link = data.decode('utf-8').strip()
+            parent = str(Path(path).parent)
+            linked = str(Path(parent) / link)
+            return blob(linked, seen)
+        return data
+    target.write_bytes(blob(actual, set()))
     if not target.is_file():
         raise RuntimeError(f'Failed to materialize {target}')
 if __name__ == '__main__':
@@ -55,7 +67,8 @@ if __name__ == '__main__':
     compat.mkdir(parents=True, exist_ok=True)
     core_commit = manifest['system_core']['commit']
     for header in ['libutils/include/utils/Errors.h', 'libutils/include/utils/StrongPointer.h',
-                   'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h']:
+                   'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h',
+                   'libutils/include/utils/RefBase.h']:
         materialize(core, core_commit, header, compat / 'utils')
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
