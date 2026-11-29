@@ -92,13 +92,22 @@ if __name__ == '__main__':
     graphic_buffer = ui / 'GraphicBuffer.h'
     graphic_text = graphic_buffer.read_text(encoding='utf-8')
     graphic_text = graphic_text.replace(
-        '#include <stdint.h>', '#include <stdint.h>\n#include <string>')
+        '#include <stdint.h>',
+        '#include <stdint.h>\nnamespace std { inline namespace __1 {\n'
+        'template <typename T> struct char_traits {};\n'
+        'template <typename T> struct allocator {};\n'
+        'template <typename C, typename T = char_traits<C>, typename A = allocator<C>>\n'
+        'class basic_string { unsigned char data_[24]{}; public:\n'
+        '  basic_string() = default; explicit basic_string(const C*) {}\n'
+        '  ~basic_string() = default; };\n} }')
     graphic_text = graphic_text.replace(
         'GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t);',
-        'GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t, std::string);')
+        'GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t, '
+        'std::__1::basic_string<char>);')
     graphic_text = graphic_text.replace(
         ': GraphicBuffer(w, h, format, 1, usage) {}',
-        ': GraphicBuffer(w, h, format, 1, usage, "<Unknown>") {}')
+        ': GraphicBuffer(w, h, format, 1, usage, '
+        'std::__1::basic_string<char>()) {}')
     graphic_text = graphic_text.replace(
         'status_t lock(uint32_t, const Rect&, void**, int32_t*, int32_t*);',
         'status_t lock(uint32_t, void**, int32_t*, int32_t*);')
