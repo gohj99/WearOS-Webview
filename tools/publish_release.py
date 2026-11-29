@@ -33,7 +33,7 @@ class GitHub:
 
     def create_release(self, tag, notes, assets):
         subprocess.run(['gh', 'release', 'create', tag, '--repo', self.repository,
-                        '--verify-tag', '--prerelease', '--title', f'WearOS WebView {tag} (experimental)',
+                        '--verify-tag', '--title', f'WearOS-Webview {tag}',
                         '--notes-file', str(notes), *[str(x) for x in assets]], check=True)
 
 
@@ -62,7 +62,7 @@ def publish(lock, repository, commit, artifacts, notes, github):
         raise ValueError('Module ZIP or release notes missing')
     with zipfile.ZipFile(module) as archive:
         properties = dict(line.split('=', 1) for line in archive.read('module.prop').decode('utf-8').splitlines() if '=' in line)
-    if properties.get('id') != 'gw7_webview_restore' or properties.get('version') != version:
+    if properties.get('id') != 'wearos_webview' or properties.get('version') != version:
         raise ValueError('Packaged module ID/version differs from build-lock.json')
     assets = sorted(x for x in artifacts.iterdir() if x.is_file())
     if not (artifacts / 'SHA256SUMS').is_file():

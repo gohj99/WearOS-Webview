@@ -101,7 +101,7 @@ class InstallerTests(unittest.TestCase):
 
     @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
     def test_rejects_wrong_sdk_before_payload_access(self):
-        script = 'abort(){ echo "$1"; exit 43; }; getprop(){ echo 35; }; MODPATH=/test/gw7_webview_restore; KSU=true; BOOTMODE=true; source "$1"'
+        script = 'abort(){ echo "$1"; exit 43; }; getprop(){ echo 35; }; MODPATH=/test/wearos_webview; KSU=true; BOOTMODE=true; source "$1"'
         result = subprocess.run([BASH, '-c', script, 'harness', str(ROOT / 'release' / 'customize.sh')], capture_output=True, text=True)
         self.assertEqual(result.returncode, 43)
         self.assertIn('SDK 36', result.stdout)

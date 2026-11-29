@@ -13,7 +13,7 @@ from publish_release import GitHub, publish, version_tag
 
 COMMIT = 'a' * 40
 REPO = 'owner/repository'
-VERSION = '0.2.0-experimental'
+VERSION = '0.3.1'
 TAG = 'v' + VERSION
 RELEASE = f'repos/{REPO}/releases/tags/{TAG}'
 REF = f'repos/{REPO}/git/ref/tags/{TAG}'
@@ -49,7 +49,7 @@ class PublishTests(unittest.TestCase):
 
     def write_module(self, version):
         with zipfile.ZipFile(self.module, 'w') as archive:
-            archive.writestr('module.prop', f'id=gw7_webview_restore\nversion={version}\n')
+            archive.writestr('module.prop', f'id=wearos_webview\nversion={version}\n')
 
     def run_publish(self, github):
         return publish({'module_version': VERSION}, REPO, COMMIT, self.artifacts, self.notes, github)
@@ -84,6 +84,14 @@ class PublishTests(unittest.TestCase):
             self.run_publish(github)
         self.assertEqual(github.calls, [(RELEASE, None)])
 
+    def test_mismatched_module_id_cannot_be_published(self):
+        with zipfile.ZipFile(self.module, 'w') as archive:
+            archive.writestr('module.prop', f'id=other_module\nversion={VERSION}\n')
+        github = FakeGitHub({})
+        with self.assertRaisesRegex(ValueError, 'ID/version differs'):
+            self.run_publish(github)
+        self.assertEqual(github.calls, [(RELEASE, None)])
+
     def test_annotated_tag_is_resolved_to_its_commit(self):
         tag_sha = 'c' * 40
         github = FakeGitHub({REF: {'object': {'type': 'tag', 'sha': tag_sha}},
@@ -96,6 +104,13 @@ class PublishTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
+    @patch('publish_release.subprocess.run')
+    def test_release_title_matches_project_without_prerelease_flag(self, run):
+        GitHub(REPO).create_release(TAG, Path('notes.md'), [Path('module.zip')])
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index('--title') + 1], f'WearOS-Webview {TAG}')
+        self.assertNotIn('--prerelease', args)
+
     @patch('publish_release.subprocess.run')
     def test_only_404_is_treated_as_absent(self, run):
         run.return_value = subprocess.CompletedProcess([], 1, 'HTTP/2.0 404 Not Found\n\n{}', 'not found')

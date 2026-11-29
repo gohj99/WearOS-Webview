@@ -56,9 +56,9 @@ JAR 扫描最多 64 个 classpath 文件、每个 DEX 64 MiB、总计 256 MiB；
 
 构建阶段验证 ELF 架构、SONAME、JNI 导出、依赖名单和来源哈希，安装阶段在实际设备验证依赖。原来的 `config/device-abi.json` 仅保留为 SM-L315F 历史参考，不再限制安装或作为通用兼容性的证明。链接期 SONAME 存根不会进入模块。
 
-每次推送 `master` 自动编译、上传 Actions artifact，再根据 `module_version` 发布 prerelease。相同版本的 Release 已存在则跳过且不覆盖；不存在则创建本次提交的 tag、Release 并上传 ZIP/报告/SHA256SUMS。升级须同时更新 `module_version` 和 `module_version_code`。`workflow_dispatch` 可以关闭发布。
+每次推送 `master` 自动编译、上传 Actions artifact，再根据 `module_version` 发布 Release。标题为 `WearOS-Webview v<版本号>`，不附加 experimental 标签，也不自动标记为 prerelease。相同版本的 Release 已存在则跳过且不覆盖；不存在则创建本次提交的 tag、Release 并上传 ZIP/报告/SHA256SUMS。升级须同时更新 `module_version` 和 `module_version_code`。`workflow_dispatch` 可以关闭发布。
 
-产物：`WearOS-Webview-0.3.0-experimental.zip`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
+产物：`WearOS-Webview-0.3.1.zip`。模块显示名称为 `WearOS-Webview`，内部 ID 为 `wearos_webview`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
 
 ```text
 customize.sh / preflight.jar         # 安装时能力检查
@@ -68,9 +68,9 @@ payload/webview-{arm,arm64}.apk       # 按用户空间选择，已有 provider 
 system/etc/permissions/android.software.webview.xml
 system/etc/public.libraries.txt      # 从本机列表复制、合并，保留 OEM 其它条目
 system/lib[64]/*.so                  # 安装时仅写入缺少的桥接库
-system/app/GW7WebView/GW7WebView.apk  # 只在没有现成 provider 时生成
+system/app/WearOSWebview/WearOSWebview.apk # 只在没有现成 provider 时生成
 bin/link-probe-* / preflight.log / verify.sh
-module.prop                         # id=gw7_webview_restore
+module.prop                         # id=wearos_webview; name=WearOS-Webview
 ```
 
 `payload/` 的未选内容在成功预检和 staging 后删除，避免保留两份大 APK。输入 SHA-256 是安装前校验记录，不用于对安装后的裁剪目录再次校验。目录/脚本权限 `0755`、普通文件/APK/库 `0644`、owner root:root，新增库标签 `system_lib_file`。没有 `sepolicy.rule`、permissive、Xposed、直接写系统分区或自动重启。
@@ -80,7 +80,7 @@ module.prop                         # id=gw7_webview_restore
 通过 KSU 管理器安装 Release ZIP，查看 `WV_PREFLIGHT_BEGIN/END` 和失败项。成功后手动重启。以下每次均是一条可直接粘贴的手表命令：
 
 ```sh
-su -c 'echo WV_BEGIN; sh /data/adb/modules/gw7_webview_restore/verify.sh; echo WV_END'
+su -c 'echo WV_BEGIN; sh /data/adb/modules/wearos_webview/verify.sh; echo WV_END'
 ```
 
 确认 feature 为 true、`webviewupdate` 为 found、dumpsys 中 provider 有效、ABI 匹配、库/RELRO 加载正常。RELRO 文件存在本身不证明成功；缺失也需结合 fallback 日志解释。
@@ -94,7 +94,7 @@ su -c 'echo WV_BEGIN; am start -W -n local.gw7.webviewtest/.MainActivity; echo W
 还需实际测试触摸、输入、滚动和 HTTPS 内容/错误回调。测试页打开时检查普通应用真实库映射：
 
 ```sh
-su -c 'echo WV_BEGIN; p=$(pidof local.gw7.webviewtest); if [ -n "$p" ]; then grep -E "webviewchromium|GW7WebView|shared_relro" /proc/$p/maps | head -n 14; else echo TEST_APP_NOT_RUNNING; fi; echo WV_END'
+su -c 'echo WV_BEGIN; p=$(pidof local.gw7.webviewtest); if [ -n "$p" ]; then grep -E "webviewchromium|WearOSWebview|shared_relro" /proc/$p/maps | head -n 14; else echo TEST_APP_NOT_RUNNING; fi; echo WV_END'
 ```
 
 限定日志：
@@ -106,7 +106,7 @@ su -c 'echo WV_BEGIN; logcat -d -t 1200 -v brief WVTEST:I WebViewFactory:I WebVi
 需要回退且已授权 ADB/root 仍能连接时（无线 ADB 或设备实际可用的 USB ADB）：
 
 ```sh
-su -c 'echo WV_BEGIN; for base in /data/adb/modules /data/adb/modules_update; do d=$base/gw7_webview_restore; if [ -d "$d" ]; then touch "$d/disable" "$d/skip_mount"; echo DISABLED_$d; fi; done; echo WV_END'
+su -c 'echo WV_BEGIN; for base in /data/adb/modules /data/adb/modules_update; do d=$base/wearos_webview; if [ -d "$d" ]; then touch "$d/disable" "$d/skip_mount"; echo DISABLED_$d; fi; done; echo WV_END'
 ```
 
 随后手动重启。不要热卸载正在使用的框架库。设备启动失败且 ADB 尚未启动时，上述命令不可达；须事先确认该设备自身可用的 KSU 安全模式或能解密/挂载 `/data` 的 root Recovery。没有音量键的手表不能套用手机的音量键安全模式；恢复方法需按设备实测，模块不承诺通用离线恢复。

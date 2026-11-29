@@ -1,6 +1,6 @@
-id=gw7_webview_restore
-name=Galaxy Watch WebView Restore (STAGED - mount disabled)
+id=wearos_webview
+name=WearOS-Webview
 version=0.1.0-staged
 versionCode=1
 author=Local device research
-description=SM-L315F SDK36 ARM32 research payload. skip_mount is intentional. Platform libraries and KSU mounting are not yet validated.
+description=Add WebView to Wear OS.

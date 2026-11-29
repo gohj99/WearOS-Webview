@@ -43,9 +43,9 @@ def release_entries(native):
                       'verify.sh':'scripts/verify-after-boot.sh',
                       'system/etc/permissions/android.software.webview.xml':'module/system/etc/permissions/android.software.webview.xml',
                       'RELEASE_NOTES.md':'docs/RELEASE_NOTES.md'}.items(): entries[name]=(ROOT/path).read_bytes()
-    entries['module.prop']=(f'id=gw7_webview_restore\nname=WearOS Android 16 WebView (experimental)\n'
+    entries['module.prop']=(f'id=wearos_webview\nname=WearOS-Webview\n'
         f'version={lock["module_version"]}\nversionCode={lock["module_version_code"]}\n'
-        'author=gohj99\ndescription=Wear OS SDK 36 ARM32/ARM64. Device capability preflight; preserves OEM bridges/providers. Rendering requires device testing.\n').encode()
+        'author=gohj99\ndescription=Add WebView to Wear OS.\n').encode()
     for name in ['elf-audit.json','provenance.json','minimal-source-manifest.json']: entries[name]=(native/name).read_bytes()
     for f in (native/'licenses').glob('*'):
         if f.is_file(): entries['licenses/'+f.name]=f.read_bytes()

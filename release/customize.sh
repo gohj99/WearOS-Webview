@@ -2,7 +2,7 @@
 # Invoked by KernelSU; no system writes, permissive policy or automatic reboot.
 [ "$KSU" = true ] || abort "Install through KernelSU/ReSukiSU Manager."
 [ "$BOOTMODE" = true ] || abort "Recovery ZIP installation is unsupported."
-[ "${MODPATH##*/}" = gw7_webview_restore ] || abort "Unexpected module directory."
+[ "${MODPATH##*/}" = wearos_webview ] || abort "Unexpected module directory."
 [ "${KSU_LATE_LOAD:-0}" != 1 ] || abort "Early mounting is required; KSU late-load is unsupported."
 [ "${KSU_RUNTIME_MODE:-}" != late-load ] || abort "Early mounting is required."
 [ "$(getprop ro.build.version.sdk)" = 36 ] || abort "Android 16 / SDK 36 is required."
@@ -30,9 +30,9 @@ echo "SDK=36 zygote=$(getprop ro.zygote) ABIs=$WV_ABIS" >> "$WV_LOG"
 echo "Model=$(getprop ro.product.model) fingerprint=$(getprop ro.build.fingerprint)" >> "$WV_LOG"
 WV_EXISTING=$(pm path com.android.webview 2>> "$WV_LOG")
 case "$WV_EXISTING" in package:*|'') ;; *) abort "Cannot query existing WebView package: $WV_EXISTING" ;; esac
-WV_OLD_MODULE=/data/adb/modules/gw7_webview_restore
+WV_PREVIOUS_MODULE=/data/adb/modules/wearos_webview
 WV_SUPPLY_PROVIDER=false
-if [ -z "$WV_EXISTING" ] || [ -f "$WV_OLD_MODULE/system/app/GW7WebView/GW7WebView.apk" ]; then
+if [ -z "$WV_EXISTING" ] || [ -f "$WV_PREVIOUS_MODULE/system/app/WearOSWebview/WearOSWebview.apk" ]; then
   WV_SUPPLY_PROVIDER=true
 fi
 WV_CANDIDATE=
@@ -95,7 +95,7 @@ for WV_ABI in $WV_ABIS; do
     WV_FOUND=
     # Do not mistake files mounted by an older version of this module for OEM
     # files: the old mount disappears when this module is replaced next boot.
-    if [ ! -f "$WV_OLD_MODULE/system/$WV_LIB/$WV_NAME" ]; then
+    if [ ! -f "$WV_PREVIOUS_MODULE/system/$WV_LIB/$WV_NAME" ]; then
       for WV_BASE in /system /system_ext /product; do
         if [ -f "$WV_BASE/$WV_LIB/$WV_NAME" ]; then WV_FOUND="$WV_BASE/$WV_LIB/$WV_NAME"; break; fi
       done
@@ -126,8 +126,8 @@ if [ "$WV_SUPPLY_PROVIDER" != true ]; then
   ui_print "Existing com.android.webview detected: retaining it (no APK replacement)."
   echo "PROVIDER_REUSE $WV_EXISTING" >> "$WV_LOG"
 else
-  mkdir -p "$MODPATH/system/app/GW7WebView"
-  cp "$MODPATH/payload/webview-$WV_APK.apk" "$MODPATH/system/app/GW7WebView/GW7WebView.apk" || abort "Cannot stage WebView APK."
+  mkdir -p "$MODPATH/system/app/WearOSWebview"
+  cp "$MODPATH/payload/webview-$WV_APK.apk" "$MODPATH/system/app/WearOSWebview/WearOSWebview.apk" || abort "Cannot stage WebView APK."
   echo "PROVIDER_SUPPLY $WV_APK AOSP development prebuilt" >> "$WV_LOG"
 fi
 sh "$MODPATH/merge-public-libraries.sh" /system/etc/public.libraries.txt "$MODPATH/system/etc/public.libraries.txt" || abort "Cannot prepare native library allowlist."
@@ -137,10 +137,10 @@ for WV_FILE in "$MODPATH"/bin/link-probe-*; do [ ! -f "$WV_FILE" ] || set_perm "
 for WV_FILE in "$MODPATH"/system/lib/*.so "$MODPATH"/system/lib64/*.so; do
   [ ! -f "$WV_FILE" ] || set_perm "$WV_FILE" 0 0 0644 u:object_r:system_lib_file:s0
 done
-echo 'WV_PREFLIGHT_END result=PASS_EXPERIMENTAL' >> "$WV_LOG"
+echo 'WV_PREFLIGHT_END result=PASS' >> "$WV_LOG"
 # Inputs were verified above; retain only selected executable/payload files.
 rm -rf "$MODPATH/payload"
 tail -n 14 "$WV_LOG"
 ui_print "Checks passed for this device; successful rendering is still untested."
 ui_print "Reboot manually, then run verify.sh and the WebView test app."
-ui_print "Rollback: disable module gw7_webview_restore and reboot manually."
+ui_print "Rollback: disable module wearos_webview and reboot manually."

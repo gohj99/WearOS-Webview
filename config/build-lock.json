@@ -13,8 +13,8 @@
     "skia": "https://android.googlesource.com/platform/external/skia"
   },
   "minimal_ndk": "28.2.13676358",
-  "module_version": "0.3.0-experimental",
-  "module_version_code": 3,
+  "module_version": "0.3.1",
+  "module_version_code": 4,
   "apk_variants": {
     "arm": {
       "sha256": "e5ced414d865541f03d7944f00cf5c4fa8acb1992009f48f595f50200bda2e1f",

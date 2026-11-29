@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish an experimental GitHub prerelease after all checks pass'
+        description: 'Publish a GitHub Release after all checks pass'
         default: true
         type: boolean
   push:
@@ -59,7 +59,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: wearos-webview-experimental
+          name: WearOS-Webview
           path: |
             dist/release/*
           if-no-files-found: error
@@ -76,7 +76,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: gw7-webview-build-diagnostics
+          name: WearOS-Webview-build-diagnostics
           path: |
             native-out/*.json
             native-out/provenance.json
