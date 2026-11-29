@@ -20,7 +20,7 @@ SPECS = {
 def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
 
 def materialize(repo, commit, relative, output_root=None):
-    if output_root and relative.startswith('libutils/include/utils/'):
+    if output_root:
         target = output_root / Path(relative).name
     else:
         target = (output_root or repo) / relative
@@ -69,8 +69,11 @@ if __name__ == '__main__':
     core_commit = manifest['system_core']['commit']
     for header in ['libutils/include/utils/Errors.h', 'libutils/include/utils/StrongPointer.h',
                    'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h',
-                   'libutils/include/utils/RefBase.h']:
+                   'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h']:
         materialize(core, core_commit, header, compat / 'utils')
+    base = args.root / 'frameworks_base'
+    base_commit = manifest['frameworks_base']['commit']
+    materialize(base, base_commit, 'libs/androidfw/include/androidfw/ResourceTypes.h', compat / 'androidfw')
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
     skia_config = args.root / 'skia' / 'include' / 'config' / 'SkUserConfig.h'
