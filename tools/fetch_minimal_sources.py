@@ -92,6 +92,14 @@ if __name__ == '__main__':
     graphic_buffer = ui / 'GraphicBuffer.h'
     graphic_text = graphic_buffer.read_text(encoding='utf-8')
     graphic_text = graphic_text.replace(
+        '#include <stdint.h>', '#include <stdint.h>\n#include <string>')
+    graphic_text = graphic_text.replace(
+        'GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t);',
+        'GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t, std::string);')
+    graphic_text = graphic_text.replace(
+        ': GraphicBuffer(w, h, format, 1, usage) {}',
+        ': GraphicBuffer(w, h, format, 1, usage, "<Unknown>") {}')
+    graphic_text = graphic_text.replace(
         'status_t lock(uint32_t, const Rect&, void**, int32_t*, int32_t*);',
         'status_t lock(uint32_t, void**, int32_t*, int32_t*);')
     graphic_text = graphic_text.replace(
