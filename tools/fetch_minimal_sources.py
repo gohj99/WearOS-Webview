@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / 'config' / 'build-lock.json').read_text(encoding='utf-8'))
 SPECS = {
     'frameworks_base': ['/NOTICE', '/native/webview/loader/**', '/native/webview/plat_support/**', '/libs/hwui/**', '/libs/androidfw/**'],
-    'frameworks_native': ['/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
+    'frameworks_native': ['/include/**', '/libs/nativebase/include/**', '/libs/nativewindow/include/**', '/libs/ui/include/**', '/libs/arect/**'],
     'system_core': ['/libutils/include/**', '/libutils/include/utils/Errors.h', '/libcutils/include/**'],
     'system_logging': ['/liblog/include/**'],
     'system_libbase': ['/include/**'],
@@ -72,6 +72,9 @@ if __name__ == '__main__':
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
                    'libutils/include/utils/TypeHelpers.h']:
         materialize(core, core_commit, header, compat / 'utils')
+    # ResourceTypes -> Asset uses util/map_ptr from the androidfw include tree.
+    for header in ['libs/androidfw/include/util/map_ptr.h']:
+        materialize(base, base_commit, header, compat / 'util')
     base = args.root / 'frameworks_base'
     base_commit = manifest['frameworks_base']['commit']
     for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h']:
