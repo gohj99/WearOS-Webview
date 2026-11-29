@@ -17,6 +17,11 @@ SPECS = {
     'skia': ['/LICENSE', '/include/**', '/src/**', '/modules/skcms/**'],
 }
 def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
+
+def materialize(repo, commit, relative):
+    target = repo / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{relative}'], cwd=repo))
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(); parser.add_argument('--root', type=Path, required=True); parser.add_argument('--ref', required=True); args = parser.parse_args()
     if args.ref != LOCK['minimal_ndk']: raise SystemExit('NDK version is not the locked minimal build version')
@@ -32,11 +37,9 @@ if __name__ == '__main__':
             # These headers are included by the public utils headers; materialize
             # them explicitly because Git's non-cone matcher treats this legacy
             # tree's generated include layout conservatively.
-            run(['git', 'checkout', '--force', commit, '--',
-                 'libutils/include/utils/Errors.h',
-                 'libutils/include/utils/StrongPointer.h',
-                 'libutils/include/utils/Functor.h',
-                 'libutils/include/utils/Flattenable.h'], cwd=path)
+            for header in ['libutils/include/utils/Errors.h', 'libutils/include/utils/StrongPointer.h',
+                           'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h']:
+                materialize(path, commit, header)
         manifest[name] = {'url': url, 'ref': LOCK['aosp_ref'], 'commit': commit, 'patterns': patterns}
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
