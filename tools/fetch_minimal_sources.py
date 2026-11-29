@@ -74,6 +74,8 @@ if __name__ == '__main__':
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
                    'libutils/include/utils/TypeHelpers.h']:
         materialize(core, core_commit, header, compat / 'utils')
+    for header in ['libutils/include/utils/Vector.h', 'libutils/include/utils/KeyedVector.h', 'libutils/include/utils/SortedVector.h']:
+        materialize(core, core_commit, header, compat / 'utils')
     native = args.root / 'frameworks_native'
     native_commit = manifest['frameworks_native']['commit']
     materialize(native, native_commit, 'libs/nativebase/include/nativebase/nativebase.h', compat / 'nativebase')
@@ -88,12 +90,12 @@ if __name__ == '__main__':
     util = compat / 'util'
     util.mkdir(parents=True, exist_ok=True)
     (util / 'map_ptr.h').write_text('''#pragma once\nnamespace incfs {\nclass IncFsFileMap {};\ntemplate <typename T> class map_ptr {\n public:\n  map_ptr() = default;\n  map_ptr(const map_ptr&) = default;\n  map_ptr& operator=(const map_ptr&) = default;\n  T* get() const { return nullptr; }\n  explicit operator bool() const { return false; }\n};\n}\n''', encoding='utf-8')
-    for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h']:
+    for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h', 'libs/androidfw/include/androidfw/LocaleData.h']:
         materialize(base, base_commit, header, compat / 'androidfw')
     (compat / 'androidfw' / 'Errors.h').write_text('#pragma once\n#include <utils/Errors.h>\n', encoding='utf-8')
     hardware = compat / 'hardware'
     hardware.mkdir(parents=True, exist_ok=True)
-    (hardware / 'hardware.h').write_text('#pragma once\ntypedef struct hw_module_t hw_module_t;\ntypedef struct hw_device_t hw_device_t;\n', encoding='utf-8')
+    (hardware / 'hardware.h').write_text('''#pragma once\n#define HAL_PIXEL_FORMAT_RGBA_8888 1\n#define HAL_PIXEL_FORMAT_RGBX_8888 2\n#define HAL_PIXEL_FORMAT_RGB_888 3\n#define HAL_PIXEL_FORMAT_RGB_565 4\n#define HAL_PIXEL_FORMAT_BGRA_8888 5\n#define HAL_PIXEL_FORMAT_RGBA_FP16 22\n#define HAL_PIXEL_FORMAT_RGBA_1010102 43\ntypedef struct hw_module_t hw_module_t;\ntypedef struct hw_device_t hw_device_t;\n''', encoding='utf-8')
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
     skia_config = args.root / 'skia' / 'include' / 'config' / 'SkUserConfig.h'
