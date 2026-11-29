@@ -74,7 +74,7 @@ if __name__ == '__main__':
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
                    'libutils/include/utils/TypeHelpers.h']:
         materialize(core, core_commit, header, compat / 'utils')
-    for header in ['libutils/include/utils/Vector.h', 'libutils/include/utils/KeyedVector.h', 'libutils/include/utils/SortedVector.h']:
+    for header in ['libutils/include/utils/Vector.h', 'libutils/include/utils/VectorImpl.h', 'libutils/include/utils/KeyedVector.h', 'libutils/include/utils/SortedVector.h']:
         materialize(core, core_commit, header, compat / 'utils')
     native = args.root / 'frameworks_native'
     native_commit = manifest['frameworks_native']['commit']
@@ -90,7 +90,7 @@ if __name__ == '__main__':
     util = compat / 'util'
     util.mkdir(parents=True, exist_ok=True)
     (util / 'map_ptr.h').write_text('''#pragma once\nnamespace incfs {\nclass IncFsFileMap {};\ntemplate <typename T> class map_ptr {\n public:\n  map_ptr() = default;\n  map_ptr(const map_ptr&) = default;\n  map_ptr& operator=(const map_ptr&) = default;\n  T* get() const { return nullptr; }\n  explicit operator bool() const { return false; }\n};\n}\n''', encoding='utf-8')
-    for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h', 'libs/androidfw/include/androidfw/LocaleData.h']:
+    for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h', 'libs/androidfw/include/androidfw/LocaleData.h', 'libs/androidfw/include/androidfw/StringPiece.h']:
         materialize(base, base_commit, header, compat / 'androidfw')
     (compat / 'androidfw' / 'Errors.h').write_text('#pragma once\n#include <utils/Errors.h>\n', encoding='utf-8')
     hardware = compat / 'hardware'
