@@ -90,6 +90,10 @@ if __name__ == '__main__':
     (util / 'map_ptr.h').write_text('''#pragma once\nnamespace incfs {\nclass IncFsFileMap {};\ntemplate <typename T> class map_ptr {\n public:\n  map_ptr() = default;\n  map_ptr(const map_ptr&) = default;\n  map_ptr& operator=(const map_ptr&) = default;\n  T* get() const { return nullptr; }\n  explicit operator bool() const { return false; }\n};\n}\n''', encoding='utf-8')
     for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h']:
         materialize(base, base_commit, header, compat / 'androidfw')
+    (compat / 'androidfw' / 'Errors.h').write_text('#pragma once\n#include <utils/Errors.h>\n', encoding='utf-8')
+    hardware = compat / 'hardware'
+    hardware.mkdir(parents=True, exist_ok=True)
+    (hardware / 'hardware.h').write_text('#pragma once\ntypedef struct hw_module_t hw_module_t;\ntypedef struct hw_device_t hw_device_t;\n', encoding='utf-8')
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
     skia_config = args.root / 'skia' / 'include' / 'config' / 'SkUserConfig.h'
