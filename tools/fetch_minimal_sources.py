@@ -21,7 +21,11 @@ def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
 def materialize(repo, commit, relative):
     target = repo / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{relative}'], cwd=repo))
+    candidates = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', commit], cwd=repo, text=True).splitlines()
+    actual = next((x for x in candidates if x == relative or x.endswith('/' + Path(relative).name)), None)
+    if actual is None:
+        raise RuntimeError(f'Header missing from {repo}: {relative}')
+    target.write_bytes(subprocess.check_output(['git', 'show', f'{commit}:{actual}'], cwd=repo))
     if not target.is_file():
         raise RuntimeError(f'Failed to materialize {target}')
 if __name__ == '__main__':
