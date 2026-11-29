@@ -1,0 +1,97 @@
+name: Build ARM32 WebView platform libraries and KSU module
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Linux x64 runner label (AOSP needs 400 GiB free and 32+ GiB RAM)'
+        required: true
+        default: aosp
+        type: string
+      jobs:
+        description: 'Parallel build jobs (1-64)'
+        default: '8'
+        type: string
+      publish:
+        description: 'Publish an experimental GitHub prerelease after all checks pass'
+        default: true
+        type: boolean
+      release_tag:
+        description: 'New release tag; leave blank to use experimental-<run number>'
+        default: ''
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gw7-webview-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Register a Linux x64 runner with label "aosp". A paid large hosted runner
+    # label can also be entered at dispatch. No small-runner disk-space hacks.
+    runs-on: ${{ inputs.runner || 'aosp' }}
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    env:
+      GW7_BUILD_JOBS: ${{ inputs.jobs || '8' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+      REQUESTED_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check host prerequisites and repository tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v repo
+          command -v gh
+          python3 -m unittest discover -s tests -v
+          bash -n ci/build-platform.sh
+      - name: Sync fixed Android 16 source and build both platform libraries
+        shell: bash
+        run: bash ci/build-platform.sh
+      - name: Download pinned ARM32 APK and package audited module
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/download_candidate.py
+          python3 tools/package_release.py --native-dir native-out
+      - name: Upload build reports and module ZIP
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gw7-webview-arm32-experimental
+          path: |
+            dist/release/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish experimental release
+        if: success() && env.PUBLISH == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$REQUESTED_TAG"
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          if [[ -z "$tag" ]]; then tag="experimental-$GITHUB_RUN_NUMBER"; fi
+          [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]] || { echo 'Invalid release tag'; exit 2; }
+          gh release create "$tag" dist/release/* \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "GW7 WebView $tag (experimental)" \
+            --notes-file docs/RELEASE_NOTES.md
+      - name: Retain diagnostics after failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gw7-webview-build-diagnostics
+          path: |
+            native-out/*.json
+            native-out/resolved-manifest.xml
+          if-no-files-found: ignore

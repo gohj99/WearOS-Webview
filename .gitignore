@@ -1,0 +1,13 @@
+/downloads/
+/dist/
+/research/
+/test-app/build/
+/native-out/
+/aosp/
+__pycache__/
+*.pyc
+*.so
+*.apk
+*.zip
+*.p12
+*.log

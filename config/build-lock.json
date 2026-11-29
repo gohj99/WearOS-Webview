@@ -1,0 +1,13 @@
+{
+  "aosp_manifest_url": "https://android.googlesource.com/platform/manifest",
+  "aosp_ref": "android-16.0.0_r1",
+  "lunch_target": "aosp_arm-trunk_staging-user",
+  "module_version": "0.2.0-experimental",
+  "module_version_code": 2,
+  "apk_url": "https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android16-release/134.0.6998.39/arm/webview.apk?format=TEXT",
+  "apk_sha256": "e5ced414d865541f03d7944f00cf5c4fa8acb1992009f48f595f50200bda2e1f",
+  "apk_git_blob_sha1": "d4d7b8dc338ee853521af7992f43f81b27c4942e",
+  "apk_version": "134.0.6998.39",
+  "apk_status": "AOSP development/test prebuilt; NOT a current production WebView",
+  "native_targets": ["libwebviewchromium_loader", "libwebviewchromium_plat_support"]
+}

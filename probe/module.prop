@@ -1,0 +1,6 @@
+id=gw7_webview_probe
+name=Galaxy Watch WebView Mount Probe
+version=0.1.0
+versionCode=1
+author=Local device research
+description=Mounts one inert text file; records pre-zygote and post-mount evidence. Does not declare WebView or install a provider.
