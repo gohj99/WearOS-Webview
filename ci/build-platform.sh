@@ -18,9 +18,15 @@ BASE="$SRC_ROOT/frameworks_base"; NATIVE="$SRC_ROOT/frameworks_native"; CORE="$S
 CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"; READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"; SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 PLATFORM_LIB="$ANDROID_SDK_ROOT/platforms/android-35/arch-arm/usr/lib"
 NDK_CXX_LIB="$ANDROID_NDK_HOME/sources/cxx-stl/llvm-libc++/libs/armeabi-v7a"
-COMMON=(--target=armv7a-linux-androideabi35 --sysroot="$SYSROOT" -std=c++20 -fPIC -fno-exceptions -fno-rtti -shared -fuse-ld=lld -O2 -Wno-unused-parameter -Wno-deprecated-declarations -L"$PLATFORM_LIB" -L"$NDK_CXX_LIB")
+STUB_DIR="$OUT_DIR/minimal-build/link-stubs"; mkdir -p "$STUB_DIR"
+STUB_SRC="$STUB_DIR/empty.c"; printf 'void gw7_link_stub(void) {}\n' > "$STUB_SRC"
+for lib in libdl.so liblog.so libnativeloader.so libandroidfw.so libcutils.so libhwui.so libnativehelper.so libui.so libutils.so libvulkan.so libc++.so; do
+  "$CLANG" --target=armv7a-linux-androideabi35 --sysroot="$SYSROOT" -x c -fPIC -shared -nostdlib -nodefaultlibs -nostartfiles \
+    -Wl,-soname,"$lib" "$STUB_SRC" -o "$STUB_DIR/$lib"
+done
+COMMON=(--target=armv7a-linux-androideabi35 --sysroot="$SYSROOT" -std=c++20 -fPIC -fno-exceptions -fno-rtti -nostdlib++ -shared -fuse-ld=lld -O2 -Wno-unused-parameter -Wno-deprecated-declarations -L"$PLATFORM_LIB" -L"$NDK_CXX_LIB")
 INCLUDES=(-I"$SRC_ROOT/compat-include" -I"$BASE/native/webview/plat_support" -I"$BASE/libs/hwui/jni" -I"$BASE/libs/hwui" -I"$BASE/libs/hwui/hwui" -I"$BASE/libs/hwui/private" -I"$BASE/libs/hwui/apex/include" -I"$NATIVE/include" -I"$NATIVE/libs/nativewindow/include" -I"$NATIVE/libs/ui/include" -I"$CORE/libutils/include" -I"$CORE/libcutils/include" -I"$LOGGING/liblog/include" -I"$LIBBASE/include" -I"$HELPER/include" -I"$HELPER/include_jni" -I"$ART/libnativeloader/include" -I"$SKIA" -I"$SKIA/include" -I"$SKIA/include/core" -I"$SKIA/include/utils" -I"$SKIA/include/private" -I"$SKIA/src/core" -I"$SKIA/src/utils" -I"$SKIA/src/codec" -I"$SKIA/src/image" -I"$SKIA/src/gpu" -I"$SKIA/src/shaders")
-LINK=(-Wl,--unresolved-symbols=ignore-all -Wl,--no-rosegment -landroid -llog -ldl -lvulkan -lc++_shared)
+LINK=(-Wl,--unresolved-symbols=ignore-all -Wl,--no-rosegment -Wl,--no-as-needed -L"$STUB_DIR" -l:libdl.so -l:liblog.so -l:libnativeloader.so -l:libandroidfw.so -l:libcutils.so -l:libhwui.so -l:libnativehelper.so -l:libui.so -l:libutils.so -l:libvulkan.so -l:libc++.so)
 "$CLANG" "${COMMON[@]}" "${INCLUDES[@]}" -Wl,-soname,libwebviewchromium_loader.so "$BASE/native/webview/loader/loader.cpp" "${LINK[@]}" -o "$OUT_DIR/libwebviewchromium_loader.so"
 mapfile -t PLAT_SRCS < <(find "$BASE/native/webview/plat_support" -maxdepth 1 -type f -name '*.cpp' | sort)
 "$CLANG" "${COMMON[@]}" "${INCLUDES[@]}" -Wl,-soname,libwebviewchromium_plat_support.so "${PLAT_SRCS[@]}" "${LINK[@]}" -o "$OUT_DIR/libwebviewchromium_plat_support.so"

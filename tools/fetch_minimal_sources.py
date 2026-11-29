@@ -86,7 +86,18 @@ if __name__ == '__main__':
     (system / 'graphics-base.h').write_text('''#pragma once\n#include <stdint.h>\ntypedef int32_t android_dataspace;\ntypedef int32_t android_transform_t;\n''', encoding='utf-8')
     ui = compat / 'ui'
     ui.mkdir(parents=True, exist_ok=True)
-    (ui / 'GraphicBuffer.h').write_text('''#pragma once\n#include <stdint.h>\n#include <utils/Errors.h>\nnamespace android {\ntemplate <typename T> class sp { public: sp() = default; explicit sp(T*) {} T* operator->() const { return nullptr; } };\nstatic constexpr int PIXEL_FORMAT_RGBA_8888 = 1;\nclass GraphicBuffer {\n public:\n  static constexpr int USAGE_HW_TEXTURE = 0x00000100;\n  static constexpr int USAGE_SW_READ_OFTEN = 0x00000003;\n  static constexpr int USAGE_SW_WRITE_OFTEN = 0x00000030;\n  GraphicBuffer(uint32_t, uint32_t, int, uint64_t);\n  status_t initCheck() const;\n  status_t lock(int, void**);\n  status_t unlock();\n  void* getNativeBuffer() const;\n  uint32_t getStride() const;\n};\n}\n''', encoding='utf-8')
+    # The Android 16 ABI exposes the simple lock overload; normalize the
+    # compact declaration below after writing it so the linker sees that ABI.
+    (ui / 'GraphicBuffer.h').write_text('''#pragma once\n#include <stdint.h>\n#include <utils/Errors.h>\nnamespace android {\ntemplate <typename T> class sp { T* value_ = nullptr; public: sp() = default; explicit sp(T* value) : value_(value) {} T* operator->() const { return value_; } };\nstatic constexpr int PIXEL_FORMAT_RGBA_8888 = 1;\nstruct Rect { int left; int top; int right; int bottom; };\nclass GraphicBuffer {\n public:\n  static constexpr int USAGE_HW_TEXTURE = 0x00000100;\n  static constexpr int USAGE_SW_READ_OFTEN = 0x00000003;\n  static constexpr int USAGE_SW_WRITE_OFTEN = 0x00000030;\n  GraphicBuffer(uint32_t, uint32_t, int, uint32_t, uint64_t);\n  GraphicBuffer(uint32_t w, uint32_t h, int format, uint64_t usage)\n      : GraphicBuffer(w, h, format, 1, usage) {}\n  status_t initCheck() const;\n  status_t lock(uint32_t, const Rect&, void**, int32_t*, int32_t*);\n  status_t lock(int usage, void** vaddr) {\n    Rect rect{0, 0, 0, 0};\n    return lock(static_cast<uint32_t>(usage), rect, vaddr, nullptr, nullptr);\n  }\n  status_t unlock();\n  void* getNativeBuffer() const;\n  uint32_t getStride() const { return 0; }\n};\n}\n''', encoding='utf-8')
+    graphic_buffer = ui / 'GraphicBuffer.h'
+    graphic_text = graphic_buffer.read_text(encoding='utf-8')
+    graphic_text = graphic_text.replace(
+        'status_t lock(uint32_t, const Rect&, void**, int32_t*, int32_t*);',
+        'status_t lock(uint32_t, void**, int32_t*, int32_t*);')
+    graphic_text = graphic_text.replace(
+        '    Rect rect{0, 0, 0, 0};\n    return lock(static_cast<uint32_t>(usage), rect, vaddr, nullptr, nullptr);',
+        '    return lock(static_cast<uint32_t>(usage), vaddr, nullptr, nullptr);')
+    graphic_buffer.write_text(graphic_text, encoding='utf-8')
     (compat / 'GraphicsJNI.h').write_text('''#pragma once\n#include <jni.h>\nclass SkCanvasState;\nnamespace android {\nclass Canvas {\n public:\n  virtual ~Canvas() = default;\n  virtual SkCanvasState* captureCanvasState() const { return nullptr; }\n};\n}\nclass GraphicsJNI {\n public:\n  static android::Canvas* getNativeCanvas(JNIEnv*, jobject);\n};\n''', encoding='utf-8')
     # Asset.h references this IncFS pointer wrapper only in declarations. The
     # Android 16 source closure does not ship a standalone public header at the
