@@ -43,9 +43,11 @@ jobs:
           bash -n ci/build-platform.sh
       - name: Install Android NDK for minimal bridge build
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install pinned NDK
         shell: bash
-        run: sdkmanager "platforms;android-35" "ndk;28.2.13676358"
+        run: sdkmanager "ndk;28.2.13676358"
       - name: Build only the two WebView bridge libraries
         shell: bash
         run: |
