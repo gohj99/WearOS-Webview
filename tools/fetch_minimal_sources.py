@@ -74,9 +74,12 @@ if __name__ == '__main__':
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
                    'libutils/include/utils/TypeHelpers.h']:
         materialize(core, core_commit, header, compat / 'utils')
-    # ResourceTypes -> Asset uses util/map_ptr from the androidfw include tree.
-    for header in ['libs/androidfw/include/util/map_ptr.h']:
-        materialize(base, base_commit, header, compat / 'util')
+    # Asset.h references this IncFS pointer wrapper only in declarations. The
+    # Android 16 source closure does not ship a standalone public header at the
+    # old path, so provide the minimal declaration needed by this bridge build.
+    util = compat / 'util'
+    util.mkdir(parents=True, exist_ok=True)
+    (util / 'map_ptr.h').write_text('''#pragma once\nnamespace incfs {\nclass IncFsFileMap {};\ntemplate <typename T> class map_ptr {\n public:\n  map_ptr() = default;\n  map_ptr(const map_ptr&) = default;\n  map_ptr& operator=(const map_ptr&) = default;\n  T* get() const { return nullptr; }\n  explicit operator bool() const { return false; }\n};\n}\n''', encoding='utf-8')
     for header in ['libs/androidfw/include/androidfw/ResourceTypes.h', 'libs/androidfw/include/androidfw/Asset.h']:
         materialize(base, base_commit, header, compat / 'androidfw')
     # Skia expects this generated build-config header; the WebView bridge only
