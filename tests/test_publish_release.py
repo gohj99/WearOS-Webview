@@ -41,7 +41,7 @@ class PublishTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.artifacts = self.root / 'artifacts'
         self.artifacts.mkdir()
-        self.module = self.artifacts / f'WearOS-Webview-{VERSION}-arm32.zip'
+        self.module = self.artifacts / f'WearOS-Webview-{VERSION}.zip'
         self.write_module(VERSION)
         (self.artifacts / 'SHA256SUMS').write_text('test fixture\n')
         self.notes = self.root / 'notes.md'

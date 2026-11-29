@@ -1,12 +1,8 @@
-name: Build ARM32 WebView platform libraries and KSU module
+name: Build Wear OS Android 16 WebView module
 
 on:
   workflow_dispatch:
     inputs:
-      jobs:
-        description: 'Parallel build jobs (1-64)'
-        default: '8'
-        type: string
       publish:
         description: 'Publish an experimental GitHub prerelease after all checks pass'
         default: true
@@ -28,7 +24,6 @@ jobs:
     permissions:
       contents: write
     env:
-      GW7_BUILD_JOBS: ${{ inputs.jobs || '8' }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
@@ -47,13 +42,13 @@ jobs:
           packages: platform-tools
       - name: Install pinned NDK
         shell: bash
-        run: sdkmanager "platforms;android-35" "ndk;28.2.13676358"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
       - name: Build only the two WebView bridge libraries
         shell: bash
         run: |
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
           bash ci/build-platform.sh
-      - name: Download pinned ARM32 APK and package audited module
+      - name: Download pinned ARM variants and package module
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +59,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: gw7-webview-arm32-experimental
+          name: wearos-webview-experimental
           path: |
             dist/release/*
           if-no-files-found: error

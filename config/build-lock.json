@@ -13,8 +13,20 @@
     "skia": "https://android.googlesource.com/platform/external/skia"
   },
   "minimal_ndk": "28.2.13676358",
-  "module_version": "0.2.0-experimental",
-  "module_version_code": 2,
+  "module_version": "0.3.0-experimental",
+  "module_version_code": 3,
+  "apk_variants": {
+    "arm": {
+      "sha256": "e5ced414d865541f03d7944f00cf5c4fa8acb1992009f48f595f50200bda2e1f",
+      "git_blob_sha1": "d4d7b8dc338ee853521af7992f43f81b27c4942e",
+      "abis": ["armeabi-v7a"]
+    },
+    "arm64": {
+      "sha256": "da886ba4b6ccb9883b8f88d2c999c58e6b15363faa7008c40be4bc1459ca341a",
+      "git_blob_sha1": "82846fdbf7389fa1835bd256787c88a12047210d",
+      "abis": ["arm64-v8a", "armeabi-v7a"]
+    }
+  },
   "apk_url": "https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android16-release/134.0.6998.39/arm/webview.apk?format=TEXT",
   "apk_sha256": "e5ced414d865541f03d7944f00cf5c4fa8acb1992009f48f595f50200bda2e1f",
   "apk_git_blob_sha1": "d4d7b8dc338ee853521af7992f43f81b27c4942e",

@@ -1,178 +1,114 @@
 # WearOS-Webview
 
-为三星 SM-L315F（Galaxy Watch）恢复系统 WebView 的实验性 KernelSU 模块工程。
+为 Android 16 / SDK 36 的 Wear OS 恢复系统 WebView 的实验性 KernelSU 模块。**从 0.3 起取消型号、固件指纹、framework/services JAR 和系统库哈希白名单，改为安装时检查本机能力。** 一个 ZIP 包含 ARM32 和 ARM64 候选，适配 `zygote32`、`zygote64`、`zygote64_32`、`zygote32_64`。
 
-当前已完成实机只读调查、APK 静态核对、ARM32 系统 ABI 快照、模块安装检查和 GitHub Actions 构建流程。**尚未完成两个库的 CI 编译或上表运行验证；不能据此称为兼容可用。** 本地 `STAGED` 包保持 `skip_mount`，不恢复功能；CI 正式产物会包含源码编译的两个 `.so`、APK 和功能声明，可用于后续实验。
+目标是尽可能支持不同厂商、型号及 Android 16 固件，不能保证所有 Wear OS 16 都有恢复所需的基础代码。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 目前没有新版模块的实机运行结果。
 
-## 已核对的设备
+> 0.2.0 的兼容头含有不完整的 GraphicBuffer/Canvas 实现，符号检查无法识别这些问题，不建议使用。0.3 移除了这些占位实现：使用完整的 AOSP Canvas 声明，并用 AHardwareBuffer 实现旧图形缓冲回调，不再伪造 `sp`、`std::string` 或分配私有 GraphicBuffer 对象。
 
-| 项目 | 结果 |
+## 安装时检查什么
+
+| 检查 | 处理 |
 | --- | --- |
-| 型号、系统 | SM-L315F，Android 16 / SDK 36，L315FXXS3BZF4 |
-| ABI | `armeabi-v7a,armeabi`，`zygote32`，4 KiB 页 |
-| 用户空间 | `ksud 02ed0893 (uapi: 6)`；ReSukiSU Manager `v4.2.0-rc3` |
-| 挂载 | 已启用 Magic Mount-rs `v4.2.0-980 / 402000`；PID 1 和 system_server 的权限目录均有 KSU 挂载 |
-| WebView | 无 feature、服务和已安装 provider；系统配置仅允许 `com.android.webview`，无签名白名单 |
-| 平台缺口 | 检查的系统、扩展、产品、供应商、ODM 和相关 APEX 路径均未找到两个桥接库 |
+| KernelSU/ReSukiSU、开机安装、非 late-load、SDK 36 | 不符合则停止；不支持 Recovery ZIP 刷入 |
+| ARM 用户空间与 zygote | 自动选择 ARM32、ARM64 或两套库；x86 暂不支持 |
+| 实际 `android.hardware.type.watch` feature | 在独立 `app_process` 中查询 PackageManager，不猜测品牌 |
+| 有效 `config_webview_packages`（包括本机生效的资源覆盖） | 允许 `com.android.webview` 且 `availableByDefault=true` 才继续；不强行改 OEM provider 白名单 |
+| framework/system_server classpath 内嵌 DEX | 读取 `class_defs`、`class_data`、方法签名、代码项；不把字符串命中当作实现存在 |
+| `WebViewFactory`、`WebViewLibraryLoader` | 要求提供程序/zygote 准备代码和三个准确 JNI native 方法签名 |
+| `WebViewUpdateService`、Impl/Impl2、`SystemServer` | 要求服务类、实现方法、onStart 发布 `webviewupdate` 的调用，以及 SystemServer 中 feature 查询 + 服务类引用 + startService 调用 |
+| 两个桥接库 | 优先复用设备现有文件；缺少的才补入。每个用户空间 ABI 用独立进程 `dlopen(RTLD_NOW)` 检查实际依赖和符号，确认 `JNI_OnLoad` 导出；不会调用 JNI_OnLoad |
+| 已有 `com.android.webview` | 保留 OEM/已更新系统 provider，核对其 WebView 元数据；不降级替换。仅有 data APK 时拒绝并要求先核实该包 |
+| 新装 APK | 由本机包解析器检查包名、minSdk/targetSdk 和 WebView 元数据，并核对所需 ABI、ELF 页面对齐 |
+| 模块输入 | 执行辅助程序前校验整个发布输入的 SHA-256 |
 
-实机 JAR 哈希与反编译样本一致。三星 `SystemServer` **实际保留** `hasSystemFeature("android.software.webview")` → 启动 `WebViewUpdateService` 的路径，服务类具有定义并发布 `webviewupdate` Binder 服务。功能声明必须在 PackageManager 扫描前挂载；`service.sh` 中晚挂载不足以让这条开机路径重新执行。
+JAR 扫描最多 64 个 classpath 文件、每个 DEX 64 MiB、总计 256 MiB；Java 预检最多 60 秒、每次原生链接预检最多 20 秒。只有代码引用但无类定义、DEX 已从 JAR 剥离、方法签名不匹配、厂商裁掉服务，都会给出具体失败原因。**代码引用检查不等同于控制流分析：厂商可能还有额外条件，须重启后核实实际服务启动。**
 
-## GitHub Actions 构建与 Release
+预检不加载 WebView、不启动/修改 system_server、不安装辅助 APK。它通过单独的 `app_process` 读取系统资源；隐藏 API/SELinux/命名空间限制导致无法确认时会停止，不尝试放宽策略。原生链接检查只验证 root 进程可见的依赖；普通应用的 linker namespace 和 SELinux 必须由重启后的测试验证。
 
-工作流：[.github/workflows/build-release.yml](.github/workflows/build-release.yml)。每次提交并推送到 `master` 后自动编译；`workflow_dispatch` 也可手动运行。编译成功后按照模块版本发布 **prerelease**，手动运行时可关闭发布，仅保留 Actions artifacts。
+不再绑定 Magic Mount-rs 的包名或版本号。支持当前 KSU 已选择的挂载 metamodule；如果没有 metamodule，则要求该 KSU 分支自身提供早期系统挂载。选中的 metamodule 禁用/待卸载时停止。安装脚本无法证明下一次开机的挂载时序，因此会记录 backend，并要求重启后验证。**feature XML 和系统应用必须在 PackageManager 扫描和 SystemServer 启动前挂载。**
 
-流水线依次执行：
+## AOSP 依据与实现
 
-1. 读取 `config/build-lock.json`，同步固定 AOSP tag `android-16.0.0_r1`，保存所有项目解析后的提交 manifest。
-2. 在普通 `ubuntu-24.04` runner 安装锁定的 Android NDK，稀疏检出八个 AOSP 源仓库的必要头文件/源码，用 Clang 只编译 `libwebviewchromium_loader` 与 `libwebviewchromium_plat_support`。
-3. 检查 ELF32/ARM、SONAME、JNI_OnLoad、DT_NEEDED、强导入符号及版本是否存在于这台手表的系统库导出快照。未通过即停止。
-4. 下载固定 AOSP ARM32 独立 APK，核验 SHA-256 和 Git blob ID。不会取名称为 latest 的可变 APK。
-5. 打包 KSU ZIP、源码 manifest、构建来源、ABI 报告和 SHA256SUMS，上传 Actions artifact。
-6. 从 `config/build-lock.json` 的 `module_version` 取得模块版本，使用 `v<模块版本>` 作为 tag。例如当前版本对应 `v0.2.0-experimental`。
-7. 发布前查询该 tag 的 Release：已存在则成功跳过发布，保留已有 tag 和附件；不存在则在本次构建的提交上自动创建 tag，再创建 Release 并上传模块 ZIP、构建报告和校验文件。版本与 ZIP 内 `module.prop` 必须一致。
+- [Android 16 SystemServer](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/services/java/com/android/server/SystemServer.java)：`hasSystemFeature(FEATURE_WEBVIEW)` 条件下启动 WebViewUpdateService。三星 SM-L315F 提取的真实 JAR 中也保留了该路径；其它固件由预检识别引用，仍须验证实际启动。
+- [WebViewLibraryLoader](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/core/java/android/webkit/WebViewLibraryLoader.java)、[native loader](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/native/webview/loader/)：zygote 地址空间预留、RELRO 与三个 JNI 接口。
+- [plat_support](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/native/webview/plat_support/) 与 [完整 Canvas 声明](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/libs/hwui/hwui/Canvas.h)：保留 AOSP draw functor、GL、软件绘制表和 JNI 注册。Canvas 只将一个未使用资源解析器头换成类型前向声明，类主体/vtable 不变。
+- 旧 GraphicBuffer 回调改用 NDK `AHardwareBuffer_allocate/lock/unlock/describe/release`。只保留 AOSP `AHardwareBuffer_to_ANativeWindowBuffer` 转换这一私有函数导入，由安装时链接检查验证，不假定私有对象大小、引用计数或 libc++ string 布局。
 
-无需手动打 tag。要发布下一版，更新 `module_version` 和 `module_version_code` 后提交到 `master`；同版本的新提交仍编译并保留 Actions artifact，但不会替换同版本 Release。API 认证、限流或网络错误会导致发布失败，不会当成“没有 Release”。如果只有 tag 而没有 Release，重试时仅接受指向本次构建提交的 tag，指向其它提交则停止，避免覆盖版本历史。标签推送不触发此工作流，自动创建 tag 不会递归构建。
+依赖由设备的 ART、libhwui、libnativewindow、libutils、libc++/bionic 等提供，模块不替换这些系统库。使用同一 Android 16 AOSP tag 可以减少差异，但无法消除 OEM 对私有 C++ 布局/回调语义的修改。
 
-### Runner
+## APK
 
-平台库使用 Android 私有图形/ART 接口，不能只用 NDK 公共头文件。工作流现在使用普通 `ubuntu-24.04` runner，安装 NDK `28.2.13676358`，并通过 `git clone --filter=blob:none` + sparse-checkout 只获取六个仓库的最小源码闭包；不会运行 `repo`、Soong，也不会同步完整 AOSP。
+固定来源为 [AOSP chromium-webview android16-release / 134.0.6998.39](https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android16-release/134.0.6998.39/)。已实际下载检查：
 
-稀疏源码仍可能包含大量 Skia 头文件，但首次同步通常是 GiB 级以内，远低于完整 AOSP。NDK 的链接允许系统私有符号保持未定义，由手表运行时的 `libhwui`、`libui` 等库解析；CI 的导出符号检查会拦截已知 ABI 缺口。这不能证明私有结构布局和运行时行为兼容，仍需手表测试。
+| 变体 | 包名、版本 | ABI |
+| --- | --- | --- |
+| arm | `com.android.webview` / `134.0.6998.39` / `699803900` | `armeabi-v7a` |
+| arm64 | `com.android.webview` / `134.0.6998.39` / `699803901` | `arm64-v8a` + `armeabi-v7a` |
 
-普通 GitHub-hosted runner 自带 Git/Python；工作流只额外安装锁定 NDK。CI 不修改 runner 的全局 Git 配置。
+两者 minSdk 26、targetSdk 35，APK v2 签名验证通过；都是独立版，无 Trichrome 静态库依赖，可选 Java 库是 `androidx.window.extensions`、`android.ext.adservices`。下载与打包均核对 `config/build-lock.json` 固定的 Git blob ID、SHA-256 和 ABI 清单。64/32 混合用户空间使用双 ABI 的 arm64 APK。
 
-`GW7_MINIMAL_SRC_DIR` 可指向 runner 临时目录以缓存稀疏源码；该目录须专供本项目。
+**这是旧版 AOSP 开发测试预编译包，不是持续更新的生产 WebView；不适合作为长期联网方案。** 有现成系统 provider 时会优先保留，不降级。以后可替换为独立审核、签名和固定版本的较新 provider；本 Actions 只构建平台桥接库，不构建 Chromium。
 
-构建结束的模块名为 `WearOS-Webview-0.2.0-experimental-arm32.zip`。**Release 的出现只代表最小源码编译和静态检查通过，并不等于实机验证通过。** 失败时可查看构建日志；有 ABI 报告时也会上传诊断 artifact。
+## 构建与自动发布
 
-## APK 与平台库的边界
+普通 GitHub-hosted `ubuntu-24.04`，NDK `28.2.13676358`。只稀疏检出八个固定 Android 16 tag 的必要源码/头文件，Clang 交叉编译两种 ABI 的两个 `.so` 与只读检查器；**不使用 repo、Soong，也不完整编译 AOSP**。
 
-已实际检查的 APK：
+构建阶段验证 ELF 架构、SONAME、JNI 导出、依赖名单和来源哈希，安装阶段在实际设备验证依赖。原来的 `config/device-abi.json` 仅保留为 SM-L315F 历史参考，不再限制安装或作为通用兼容性的证明。链接期 SONAME 存根不会进入模块。
 
-- `com.android.webview`，`134.0.6998.39` / versionCode `699803900`。
-- minSdk `26`、targetSdk `35`，只有 `armeabi-v7a` 原生库。
-- 独立版；没有 `uses-static-library`、Trichrome 配套依赖或必需的外部 Java 库。`androidx.window.extensions`、`android.ext.adservices` 为可选库。
-- 有 `WebViewChromiumFactoryProviderForB` 与 `ForT` **类定义**，不是只有字符串。
-- 元数据声明 `libwebviewchromium.so`；实际代码会调用 `System.loadLibrary("webviewchromium_plat_support")`。
-- APK v2 签名经 Android SDK `apksigner` 验证通过；SHA-256 为 `e5ced414d865541f03d7944f00cf5c4fa8acb1992009f48f595f50200bda2e1f`。
+每次推送 `master` 自动编译、上传 Actions artifact，再根据 `module_version` 发布 prerelease。相同版本的 Release 已存在则跳过且不覆盖；不存在则创建本次提交的 tag、Release 并上传 ZIP/报告/SHA256SUMS。升级须同时更新 `module_version` 和 `module_version_code`。`workflow_dispatch` 可以关闭发布。
 
-这是 AOSP 旧版开发测试预编译包。Chromium 官方文档明确说明这类包不定期更新，可能有已知安全问题。适合作为恢复链路的固定测试输入，**不作为长期联网使用的更新方案**。下一步应构建和审核近期稳定版 ARM32 `system_webview_apk`，独立维护来源、签名和兼容测试；本工作流只构建两个平台桥接库，不构建 Chromium APK。
-
-两个 `.so` 并不是 APK 内的 Chromium 引擎，而是系统桥接层。CI 从同一 Android 16 tag 的最小源码闭包构建，避免拼接其他 Android 版本的系统库。它们仍是 AOSP 源码构建，**不是三星同源构建**；即使符号和版本全部一致，私有 C++ 结构布局和行为也可能不同。不会替换 `libhwui`、ART、`libui` 等三星系统依赖。
-
-## 模块结构和安装行为
+产物：`WearOS-Webview-0.3.0-experimental.zip`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
 
 ```text
-WearOS-Webview/
-├── .github/workflows/build-release.yml
-├── ci/build-platform.sh
-├── config/build-lock.json
-├── config/device-abi.json           # 导出符号/版本和哈希，无固件二进制
-├── release/customize.sh             # CI 产物的安装脚本
-├── module/                         # 本地 STAGED 模板，包含 skip_mount
-├── probe/                          # 独立的无害挂载探针
-├── scripts/                        # 验证、日志、禁用脚本
-├── test-app/                       # 普通应用 UID 的离线 WebView 测试
-├── tests/
-└── tools/
-```
-
-CI 模块 ZIP 根目录：
-
-```text
-module.prop                         # id=gw7_webview_restore
-customize.sh
-merge-public-libraries.sh
-verify.sh
-firmware-fingerprint.txt
-device-dependencies.sha256
-payload.sha256
-provenance.json
-elf-audit.json
-licenses/
+customize.sh / preflight.jar         # 安装时能力检查
+payload/armeabi-v7a/                 # ARM32 候选库与 linker probe
+payload/arm64-v8a/                   # ARM64 候选库与 linker probe
+payload/webview-{arm,arm64}.apk       # 按用户空间选择，已有 provider 则保留
 system/etc/permissions/android.software.webview.xml
-system/etc/public.libraries.txt      # 安装时从本机列表生成
-system/app/GW7WebView/GW7WebView.apk
-system/lib/libwebviewchromium_loader.so
-system/lib/libwebviewchromium_plat_support.so
+system/etc/public.libraries.txt      # 从本机列表复制、合并，保留 OEM 其它条目
+system/lib[64]/*.so                  # 安装时仅写入缺少的桥接库
+system/app/GW7WebView/GW7WebView.apk  # 只在没有现成 provider 时生成
+bin/link-probe-* / preflight.log / verify.sh
+module.prop                         # id=gw7_webview_restore
 ```
 
-在 **KernelSU/ReSukiSU 管理器中**安装 CI ZIP。安装器核对型号、SDK、zygote32、固件指纹、framework/services JAR 与依赖库哈希，以及当前已审核的 Magic Mount-rs 版本。任一条件不同会中止。它不支持 Recovery ZIP 刷入、热启用或 KSU late-load 模式。安装成功后由用户决定手动重启；脚本不自动重启。
+`payload/` 的未选内容在成功预检和 staging 后删除，避免保留两份大 APK。输入 SHA-256 是安装前校验记录，不用于对安装后的裁剪目录再次校验。目录/脚本权限 `0755`、普通文件/APK/库 `0644`、owner root:root，新增库标签 `system_lib_file`。没有 `sepolicy.rule`、permissive、Xposed、直接写系统分区或自动重启。
 
-所有目录 root:root `0755`；普通文件/APK root:root `0644`；脚本 `0755`；两个库 `0644`、`u:object_r:system_lib_file:s0`，其余默认 `system_file` 标签。通过 metamodule 在开机早期挂载，不直接覆写系统分区。
+## 安装、验证与回退
 
-没有 `sepolicy.rule`，没有 permissive 切换，也没有 Xposed/框架 Hook。出现 AVC 时先取得具体主体、客体、类与操作，再判断是否需要最小策略。挂载文件可见但 app 看不见时，核对应用/root 隐藏配置的挂载命名空间；不要用放宽 SELinux 代替排查。
-
-安装器读取本机 `public.libraries.txt`，保留其它条目，在模块副本中确保存在唯一的 `libwebviewchromium_plat_support.so nopreload`。这是应用原生加载命名空间的可见性配置；`nopreload` 允许按需加载而不提前 preload。源列表不可读取会中止，不会拿 AOSP 列表覆盖三星列表。AOSP16 的默认 public libraries 列表也声明此桥接库；本机列表最终内容仍需安装/重启验证。
-
-## 分阶段验证
-
-挂载时序未通过新安装模块实测前，可先安装 `gw7-webview-probe-0.1.0.zip`：它只挂载文本哨兵，不声明功能、不装 provider。手动重启后，在手表执行一行：
-
-```sh
-su -c 'echo WV_BEGIN; sh /data/adb/modules/gw7_webview_probe/status.sh; echo WV_END'
-```
-
-检查本次 BOOT_ID、`post-mount` 阶段哨兵是否已在 PID 1 可见，`ZYGOTE`/`SYSTEM_SERVER_PID` 是否表明挂载早于 framework 启动。旧分支没有 post-mount hook 时须结合该分支启动代码或开机日志判断，不能凭 service 阶段看到文件就认定时序合格。
-
-恢复模块手动重启后：
+通过 KSU 管理器安装 Release ZIP，查看 `WV_PREFLIGHT_BEGIN/END` 和失败项。成功后手动重启。以下每次均是一条可直接粘贴的手表命令：
 
 ```sh
 su -c 'echo WV_BEGIN; sh /data/adb/modules/gw7_webview_restore/verify.sh; echo WV_END'
 ```
 
-预期 `pm has-feature` 为 true、`service check webviewupdate` 为 found、dumpsys 中 `com.android.webview` 是有效且已安装/启用的当前 provider。还要检查 SYSTEM 标记、ARM32 ABI、RELRO 及 provider 的原生加载日志。RELRO 文件存在本身不证明渲染成功；RELRO 缺失也应结合回退加载日志解释。
+确认 feature 为 true、`webviewupdate` 为 found、dumpsys 中 provider 有效、ABI 匹配、库/RELRO 加载正常。RELRO 文件存在本身不证明成功；缺失也需结合 fallback 日志解释。
 
-构建测试 APK（Windows 已装 SDK 的环境）：`python tools/build_test_app.py`。安装 `dist/gw7-webview-test-0.1.apk` 后，从手表图标启动，或用这一行命令：
+仓库测试应用以普通应用 UID 加载离线 HTML，测试 CSS/JavaScript/Canvas，显示 `OFFLINE_JS_CANVAS PASS`。本地执行 `python tools/build_test_app.py` 构建并安装测试 APK 后：
 
 ```sh
 su -c 'echo WV_BEGIN; am start -W -n local.gw7.webviewtest/.MainActivity; echo WV_END'
 ```
 
-测试应用以普通应用 UID 创建 WebView，默认加载本地 HTML，检查 CSS、JavaScript、Canvas，显示 `OFFLINE_JS_CANVAS PASS`。继续测试触摸按钮、输入框/键盘、滚动，再手动点击 HTTPS 验证 `https://example.com/` 的实际页面与证书。HTTPS `onPageFinished` 不是单独的网络成功判据，必须观察内容并排除错误回调。
-
-提取限定日志：
-
-```sh
-su -c 'echo WV_BEGIN; logcat -d -t 1200 -v brief WVTEST:I WebViewFactory:I WebViewLibraryLoader:I WebViewUpdateService:I WebViewUpdateServiceImpl2:I chromium:W linker:W AndroidRuntime:E auditd:W "*:S" | tail -n 90; echo WV_END'
-```
-
-测试页保持打开时检查普通应用进程中的真实映射：
+还需实际测试触摸、输入、滚动和 HTTPS 内容/错误回调。测试页打开时检查普通应用真实库映射：
 
 ```sh
 su -c 'echo WV_BEGIN; p=$(pidof local.gw7.webviewtest); if [ -n "$p" ]; then grep -E "webviewchromium|GW7WebView|shared_relro" /proc/$p/maps | head -n 14; else echo TEST_APP_NOT_RUNNING; fi; echo WV_END'
 ```
 
-真实页面、JS/Canvas 和原生映射均通过后，才能说此组合已在这台手表上通过基本测试；并不代表长期稳定性或新版 APK 兼容性已验证。
-
-## 停用与恢复
-
-当前已验证的是系统正常启动后可用的无线 ADB（已授权、root 可用）。`adb devices -l` 可看到 SM-L315F；以下命令在手表 shell 中执行，电脑端使用 `adb shell` 进入后同样可用：
+限定日志：
 
 ```sh
-su -c 'echo WV_BEGIN; /data/adb/ksud module disable gw7_webview_restore; for d in /data/adb/modules/gw7_webview_restore /data/adb/modules_update/gw7_webview_restore; do if [ -d "$d" ]; then touch "$d/disable" "$d/skip_mount"; fi; done; echo WV_END'
+su -c 'echo WV_BEGIN; logcat -d -t 1200 -v brief WVTEST:I WebViewFactory:I WebViewLibraryLoader:I WebViewUpdateService:I chromium:W linker:W AndroidRuntime:E auditd:W "*:S" | tail -n 90; echo WV_END'
 ```
 
-之后手动重启，系统镜像本身没有被修改。仅写 disable 不会安全撤销已经被进程使用的库，所以不要在运行时强行卸载框架挂载。
-
-要同时禁用探针，可用：
+需要回退且已授权 ADB/root 仍能连接时（无线 ADB 或设备实际可用的 USB ADB）：
 
 ```sh
-su -c 'echo WV_BEGIN; for id in gw7_webview_restore gw7_webview_probe; do for base in /data/adb/modules /data/adb/modules_update; do d=$base/$id; if [ -d "$d" ]; then touch "$d/disable" "$d/skip_mount"; echo DISABLED_$id; fi; done; done; echo WV_END'
+su -c 'echo WV_BEGIN; for base in /data/adb/modules /data/adb/modules_update; do d=$base/gw7_webview_restore; if [ -d "$d" ]; then touch "$d/disable" "$d/skip_mount"; echo DISABLED_$d; fi; done; echo WV_END'
 ```
 
-若启动故障期间仍能连上已授权 ADB 并获得 su，上面命令仍适用。如果无线 ADB 尚未启动或无法取得 root，则**该入口不可用**。手表没有音量减键，不能把 KSU 手机音量键安全模式当作已经可用的恢复法。
+随后手动重启。不要热卸载正在使用的框架库。设备启动失败且 ADB 尚未启动时，上述命令不可达；须事先确认该设备自身可用的 KSU 安全模式或能解密/挂载 `/data` 的 root Recovery。没有音量键的手表不能套用手机的音量键安全模式；恢复方法需按设备实测，模块不承诺通用离线恢复。
 
-只有事先验证可挂载、解密 `/data` 且支持 root shell 的 Recovery 才能使用 `/data/adb/modules/gw7_webview_restore/disable` 这个停用标记；本机这一条件尚未验证，因此不提供假定能用的 Recovery 命令。也不把重新刷 boot 当作可靠的模块清理法：模块保存在 `/data`，同样的 root 环境可能再次挂载它。功能恢复模块安装前应先落实设备可用的离线恢复路径。
-
-## 本地检查
-
-```text
-python -m unittest discover -s tests -v
-python tools/download_candidate.py
-python tools/build_modules.py
-```
-
-第二、第三条生成测试预编译 APK、本地保持关闭的 STAGED ZIP 和探针 ZIP；不会生成缺少平台库却假装完整的恢复 Release。正式 Release 必须经 `ci/build-platform.sh` 和 `tools/package_release.py`，打包器验证库哈希、审计记录及构建来源。
-
-调研结论、来源和未解决事项见 [docs/RESEARCH.md](docs/RESEARCH.md)。
+历史三星只读证据、来源及未完成事项见 [docs/RESEARCH.md](docs/RESEARCH.md)。本地惯用检查：`python -m unittest discover -s tests -v`。旧 `module/` STAGED 模板和 `probe/` 仅用于历史探针，不是通用 Release。

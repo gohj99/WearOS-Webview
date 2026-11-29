@@ -100,16 +100,16 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('KernelSU', result.stdout)
 
     @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
-    def test_rejects_other_model_before_firmware_access(self):
-        script = 'abort(){ echo "$1"; exit 43; }; getprop(){ echo SM-OTHER; }; KSU=true; BOOTMODE=true; source "$1"'
+    def test_rejects_wrong_sdk_before_payload_access(self):
+        script = 'abort(){ echo "$1"; exit 43; }; getprop(){ echo 35; }; MODPATH=/test/gw7_webview_restore; KSU=true; BOOTMODE=true; source "$1"'
         result = subprocess.run([BASH, '-c', script, 'harness', str(ROOT / 'release' / 'customize.sh')], capture_output=True, text=True)
         self.assertEqual(result.returncode, 43)
-        self.assertIn('SM-L315F', result.stdout)
+        self.assertIn('SDK 36', result.stdout)
 
     @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
     def test_shell_syntax(self):
         for script in ROOT.rglob('*.sh'):
-            if any(x in script.parts for x in ['research', 'native-out', 'dist']):
+            if any(x in script.parts for x in ['research', 'native-out', 'dist', '.tmp-minimal-src']):
                 continue
             result = subprocess.run([BASH, '-n', str(script)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, f'{script}: {result.stderr}')

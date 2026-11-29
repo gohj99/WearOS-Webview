@@ -57,7 +57,7 @@ def publish(lock, repository, commit, artifacts, notes, github):
         return 'skipped'
 
     version = lock['module_version']
-    module = artifacts / f'WearOS-Webview-{version}-arm32.zip'
+    module = artifacts / f'WearOS-Webview-{version}.zip'
     if not module.is_file() or not notes.is_file():
         raise ValueError('Module ZIP or release notes missing')
     with zipfile.ZipFile(module) as archive:

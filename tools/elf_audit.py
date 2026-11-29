@@ -6,11 +6,12 @@ from pathlib import Path
 import re
 import subprocess
 
-def inspect(path, readelf='llvm-readelf'):
+def inspect(path, readelf='llvm-readelf', bits=32):
     path = Path(path)
     raw = path.read_bytes()
-    if raw[:6] != b'\x7fELF\x01\x01' or int.from_bytes(raw[18:20], 'little') != 40:
-        raise ValueError(f'{path.name}: expected little-endian ARM ELF32')
+    expected_class, expected_machine = (1, 40) if bits == 32 else (2, 183)
+    if len(raw)<20 or raw[:4] != b'\x7fELF' or raw[4:6] != bytes([expected_class,1]) or int.from_bytes(raw[18:20], 'little') != expected_machine:
+        raise ValueError(f'{path.name}: expected little-endian ARM ELF{bits}')
     text = subprocess.check_output([str(readelf), '--wide', '-d', '--dyn-syms', str(path)], text=True)
     exports, imports = {}, []
     for line in text.splitlines():
@@ -32,7 +33,7 @@ def inspect(path, readelf='llvm-readelf'):
                 entry['unversioned'] = True
     sonames = re.findall(r'\(SONAME\).*?\[([^]]+)\]', text)
     return {'sha256': hashlib.sha256(raw).hexdigest(), 'bytes': len(raw),
-            'elf_class': 32, 'machine': 'ARM', 'soname': sonames[0] if sonames else path.name,
+            'elf_class': bits, 'machine': 'ARM' if bits==32 else 'AArch64', 'soname': sonames[0] if sonames else path.name,
             'needed': re.findall(r'\(NEEDED\).*?\[([^]]+)\]', text),
             'exports': exports, 'imports': imports}
 
