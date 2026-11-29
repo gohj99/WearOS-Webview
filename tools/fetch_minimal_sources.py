@@ -74,6 +74,10 @@ if __name__ == '__main__':
                    'libutils/include/utils/RefBase.h', 'libutils/include/utils/LightRefBase.h',
                    'libutils/include/utils/TypeHelpers.h']:
         materialize(core, core_commit, header, compat / 'utils')
+    native = args.root / 'frameworks_native'
+    native_commit = manifest['frameworks_native']['commit']
+    materialize(native, native_commit, 'libs/nativebase/include/nativebase/nativebase.h', compat / 'nativebase')
+    materialize(core, core_commit, 'libutils/include/utils/String8.h', compat / 'utils')
     # Asset.h references this IncFS pointer wrapper only in declarations. The
     # Android 16 source closure does not ship a standalone public header at the
     # old path, so provide the minimal declaration needed by this bridge build.
