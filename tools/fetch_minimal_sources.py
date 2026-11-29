@@ -19,7 +19,10 @@ SPECS = {
 def run(args, cwd=None): subprocess.run(args, cwd=cwd, check=True)
 
 def materialize(repo, commit, relative, output_root=None):
-    target = (output_root or repo) / relative
+    if output_root and relative.startswith('libutils/include/utils/'):
+        target = output_root / Path(relative).name
+    else:
+        target = (output_root or repo) / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     candidates = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', commit], cwd=repo, text=True).splitlines()
     name = Path(relative).name
@@ -53,7 +56,7 @@ if __name__ == '__main__':
     core_commit = manifest['system_core']['commit']
     for header in ['libutils/include/utils/Errors.h', 'libutils/include/utils/StrongPointer.h',
                    'libutils/include/utils/Functor.h', 'libutils/include/utils/Flattenable.h']:
-        materialize(core, core_commit, header, compat)
+        materialize(core, core_commit, header, compat / 'utils')
     # Skia expects this generated build-config header; the WebView bridge only
     # needs the upstream defaults, so an empty file is the correct minimal value.
     skia_config = args.root / 'skia' / 'include' / 'config' / 'SkUserConfig.h'
