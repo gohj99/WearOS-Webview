@@ -1,5 +1,18 @@
 # WearOS-Webview
 
+## KernelSU 管理器更新
+
+从 0.4.1 起，发布模块的 `module.prop` 包含：
+
+```properties
+updateJson=https://github.com/gohj99/WearOS-Webview/releases/latest/download/update.json
+```
+
+兼容的 KSU 管理器通过此地址检查版本、下载 ZIP 和读取更新日志。`update.json` 与
+`changelog.md` 在打包时自动生成，随 GitHub Release 发布；版本号和 versionCode 来自
+`config/build-lock.json`，下载链接固定到对应版本。地址始终跟随最新已发布 Release，
+不会提前指向尚未完成的构建。旧模块需要先安装一次 0.4.1，之后即可在管理器中检查更新。
+
 ## 0.4.0：data provider 与 GWH 增强模式
 
 模块仍保留系统底包和两个桥接库。首次开机完成后，`service.sh` 自动调用

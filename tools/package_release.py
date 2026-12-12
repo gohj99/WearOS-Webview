@@ -9,6 +9,8 @@ from build_modules import package
 from download_candidate import candidate_path
 
 ROOT=Path(__file__).resolve().parents[1]
+RELEASES_URL='https://github.com/gohj99/WearOS-Webview/releases'
+UPDATE_JSON_URL=RELEASES_URL+'/latest/download/update.json'
 
 def release_entries(native):
     lock=json.loads((ROOT/'config/build-lock.json').read_text(encoding='utf-8'))
@@ -47,7 +49,8 @@ def release_entries(native):
                       'RELEASE_NOTES.md':'docs/RELEASE_NOTES.md'}.items(): entries[name]=(ROOT/path).read_bytes()
     entries['module.prop']=(f'id=wearos_webview\nname=WearOS-Webview\n'
         f'version={lock["module_version"]}\nversionCode={lock["module_version_code"]}\n'
-        'author=gohj99\ndescription=Add WebView to Wear OS.\nwebviewProtocol=1\n').encode()
+        'author=gohj99\ndescription=Add WebView to Wear OS.\nwebviewProtocol=1\n'
+        f'updateJson={UPDATE_JSON_URL}\n').encode()
     for name in ['elf-audit.json','provenance.json','minimal-source-manifest.json']: entries[name]=(native/name).read_bytes()
     for f in (native/'licenses').glob('*'):
         if f.is_file(): entries['licenses/'+f.name]=f.read_bytes()
@@ -67,6 +70,17 @@ if __name__=='__main__':
     empty=a.native_dir/'package-empty';empty.mkdir(exist_ok=True)
     if any(empty.iterdir()): raise SystemExit('Packaging source must be empty')
     package(empty,out/f'WearOS-Webview-{lock["module_version"]}.zip',entries)
+    # Resolve the update feed only through a published Release. A source push
+    # or failed build must not advertise a ZIP that is not available yet.
+    release_url=f'{RELEASES_URL}/download/v{lock["module_version"]}'
+    update={
+        'version': lock['module_version'],
+        'versionCode': lock['module_version_code'],
+        'zipUrl': f'{release_url}/WearOS-Webview-{lock["module_version"]}.zip',
+        'changelog': f'{release_url}/changelog.md',
+    }
+    (out/'update.json').write_text(json.dumps(update,indent=2)+'\n',encoding='utf-8')
+    (out/'changelog.md').write_text((ROOT/'docs/RELEASE_NOTES.md').read_text(encoding='utf-8'),encoding='utf-8')
     for name in ['provenance.json','elf-audit.json','minimal-source-manifest.json']: shutil.copy2(a.native_dir/name,out/name)
     (out/'SHA256SUMS').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.name+'\n'
                                        for f in sorted(out.iterdir()) if f.is_file()),encoding='utf-8')
