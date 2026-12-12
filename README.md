@@ -1,5 +1,39 @@
 # WearOS-Webview
 
+## 0.4.0：data provider 与 GWH 增强模式
+
+模块仍保留系统底包和两个桥接库。首次开机完成后，`service.sh` 自动调用
+`install-provider.sh`，通过包管理器将同签名 APK 安装成 `/data/app` 下的系统应用更新。
+脚本检查签名、版本、系统身份及实际 `sourceDir`；已有同签名的较新 data 版本会保留，
+不降级、不清除应用数据。APK 安装失败保留系统底包，记录在模块目录的
+`provider-install.log`，可用 `sh /data/adb/modules/wearos_webview/control.sh install-provider` 重试。
+不直接复制文件到 `/data/app`，不在 post-fs-data 阶段调用 PackageManager。
+已有 OEM 的独立 provider 使用它自己的 APK 做 data 更新，保持原签名；split provider
+暂不自动重装，避免漏掉拆分包，保留原包并明确报告。
+
+- 独立安装默认 `basic`：平台支持库仍带 `nopreload`，沿用原有成功加载方式；使用 WebView
+  的应用及相关渲染进程仍需关闭 KernelSU 的“撤销模块修改”。不需要安装 GWH。
+- GWH 安装：从 `gohj99/WearOS-Webview` GitHub Release 下载 ZIP 和 `SHA256SUMS`，检查
+  `webviewProtocol=1`，安装后直接在待生效模块中运行 `control.sh enhanced`。
+  第一次正常重启就使用增强配置，无需先重启到基础模式再重启切换。GWH 不内置此模块、
+  WebView APK、桥接库或预检 JAR。
+- 已安装模块可用 `control.sh basic` / `control.sh enhanced` 切换；下一次重启生效。
+  `control.sh status` 区分请求模式、本次启动准备的模式和当前 provider 路径，
+  准备了 enhanced 配置本身不代表已确认渲染成功。
+
+增强模式在公共库配置中去掉 `libwebviewchromium_plat_support.so` 的 `nopreload`，
+利用平台 native-loader 在 zygote 阶段的 `RTLD_NOW | RTLD_NODELETE` 预加载及 fork 继承。
+原 loader 继续走框架的地址空间预留流程。预加载不主动调用 provider 的 JNI_OnLoad、
+不创建 WebView、不把其他模块重新挂回应用。GWH 的 Xposed 部分只观察现有 WebView 服务
+及 provider 准备过程；系统底包保留后无需放宽 provider 签名校验。
+
+新链路尚未经手表实测。必须确认 Android 实际预加载时序、撤销后的 namespace 链接和
+JNI 注册，以及普通应用、WebView 子 zygote 和隔离渲染进程的页面渲染。预加载失败可能
+影响 zygote 启动，须保留设备既有的模块恢复入口；可在可用 root 环境下恢复 basic 或
+禁用模块并重启。关闭增强模式不热卸载已加载库，也不自动删除 data provider。
+
+源码实现日期：2026-12-12。以下 0.3 系列说明保留为原有实现依据，安装后行为以上述内容为准。
+
 为 Android 16 / SDK 36 的 Wear OS 恢复系统 WebView 的实验性 KernelSU 模块。**从 0.3 起取消型号、固件指纹、framework/services JAR 和系统库哈希白名单，改为安装时检查本机能力。** 一个 ZIP 包含 ARM32 和 ARM64 候选，适配 `zygote32`、`zygote64`、`zygote64_32`、`zygote32_64`。
 
 目标是尽可能支持不同厂商、型号及 Android 16 固件，不能保证所有 Wear OS 16 都有恢复所需的基础代码。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 0.3.2 已在 SM-L315F 的实际 KSU root 环境中通过 Java 预检、两个桥接库的原生链接检查，以及 KSU BusyBox 下的临时目录安装脚本测试（`STAGING_SCRIPT_PASS`）。该测试未启用模块，重启后的服务/provider 和页面渲染尚未验证。

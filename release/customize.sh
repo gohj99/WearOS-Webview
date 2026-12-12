@@ -138,9 +138,16 @@ else
   cp "$MODPATH/payload/webview-$WV_APK.apk" "$MODPATH/system/app/WearOSWebview/WearOSWebview.apk" || abort "Cannot stage WebView APK."
   echo "PROVIDER_SUPPLY $WV_APK AOSP development prebuilt" >> "$WV_LOG"
 fi
-sh "$MODPATH/merge-public-libraries.sh" /system/etc/public.libraries.txt "$MODPATH/system/etc/public.libraries.txt" || abort "Cannot prepare native library allowlist."
+# Keep a source list so GWH can prepare enhanced mode in modules_update before
+# the FIRST reboot. The boot hook repeats this before zygote starts.
+cp /system/etc/public.libraries.txt "$MODPATH/public.libraries.base.txt" || abort "Cannot save native library allowlist."
+WV_MODE=$(cat "$WV_PREVIOUS_MODULE/mode" 2>/dev/null)
+case "$WV_MODE" in basic|enhanced) ;; *) WV_MODE=basic ;; esac
+printf '%s\n' "$WV_MODE" > "$MODPATH/mode"
+sh "$MODPATH/merge-public-libraries.sh" "$MODPATH/public.libraries.base.txt" "$MODPATH/system/etc/public.libraries.txt" "$WV_MODE" || abort "Cannot prepare native library allowlist."
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-for WV_SCRIPT in customize.sh verify.sh merge-public-libraries.sh; do set_perm "$MODPATH/$WV_SCRIPT" 0 0 0755; done
+set_perm "$MODPATH/mode" 0 0 0600
+for WV_SCRIPT in customize.sh verify.sh merge-public-libraries.sh control.sh post-fs-data.sh service.sh install-provider.sh; do set_perm "$MODPATH/$WV_SCRIPT" 0 0 0755; done
 for WV_FILE in "$MODPATH"/bin/link-probe-*; do [ ! -f "$WV_FILE" ] || set_perm "$WV_FILE" 0 0 0755; done
 for WV_FILE in "$MODPATH"/system/lib/*.so "$MODPATH"/system/lib64/*.so; do
   [ ! -f "$WV_FILE" ] || set_perm "$WV_FILE" 0 0 0644 u:object_r:system_lib_file:s0
@@ -151,4 +158,6 @@ rm -rf "$MODPATH/payload"
 tail -n 14 "$WV_LOG"
 ui_print "Checks passed for this device; successful rendering is still untested."
 ui_print "Reboot manually, then run verify.sh and the WebView test app."
+ui_print "After boot, the module installs its APK as a system-app update in /data/app."
+ui_print "Mode=$WV_MODE. Standalone/basic use still requires disabling app module unmount."
 ui_print "Rollback: disable module wearos_webview and reboot manually."

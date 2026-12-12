@@ -40,12 +40,14 @@ def release_entries(native):
     with zipfile.ZipFile(native/'preflight.jar') as z:
         if 'classes.dex' not in z.namelist(): raise ValueError('Missing preflight DEX')
     for name,path in {'customize.sh':'release/customize.sh','merge-public-libraries.sh':'release/merge-public-libraries.sh',
+                      'control.sh':'release/control.sh', 'post-fs-data.sh':'release/post-fs-data.sh',
+                      'service.sh':'release/service.sh', 'install-provider.sh':'release/install-provider.sh',
                       'verify.sh':'scripts/verify-after-boot.sh',
                       'system/etc/permissions/android.software.webview.xml':'module/system/etc/permissions/android.software.webview.xml',
                       'RELEASE_NOTES.md':'docs/RELEASE_NOTES.md'}.items(): entries[name]=(ROOT/path).read_bytes()
     entries['module.prop']=(f'id=wearos_webview\nname=WearOS-Webview\n'
         f'version={lock["module_version"]}\nversionCode={lock["module_version_code"]}\n'
-        'author=gohj99\ndescription=Add WebView to Wear OS.\n').encode()
+        'author=gohj99\ndescription=Add WebView to Wear OS.\nwebviewProtocol=1\n').encode()
     for name in ['elf-audit.json','provenance.json','minimal-source-manifest.json']: entries[name]=(native/name).read_bytes()
     for f in (native/'licenses').glob('*'):
         if f.is_file(): entries['licenses/'+f.name]=f.read_bytes()

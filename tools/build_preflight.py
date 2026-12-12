@@ -18,7 +18,7 @@ if __name__ == '__main__':
     classes.mkdir(parents=True,exist_ok=True)
     dex.mkdir(exist_ok=True)
     subprocess.run([javac,'--release','8','-encoding','UTF-8','-d',str(classes),
-                    str(ROOT/'preflight/WearPreflight.java')],check=True)
+                    *[str(p) for p in (ROOT/'preflight').glob('*.java')]],check=True)
     subprocess.run([str(d8),'--min-api','26','--lib',str(sdk/'platforms/android-36/android.jar'),
                     '--output',str(dex),*[str(p) for p in classes.rglob('*.class')]],check=True)
     with zipfile.ZipFile(ROOT/'native-out/preflight.jar','w',zipfile.ZIP_DEFLATED) as z:
