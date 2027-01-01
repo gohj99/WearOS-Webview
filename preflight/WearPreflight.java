@@ -261,7 +261,9 @@ public final class WearPreflight {
         require("com.android.webview".equals(packageInfo.getField("packageName").get(pkg)),"Unexpected bundled package name");
         Object app=packageInfo.getField("applicationInfo").get(pkg);
         Class<?> appInfo=Class.forName("android.content.pm.ApplicationInfo");
-        require(appInfo.getField("minSdkVersion").getInt(app)<=36,"Bundled APK minSdk too high");
+        int deviceSdk=Class.forName("android.os.Build$VERSION").getField("SDK_INT").getInt(null);
+        int minSdk=appInfo.getField("minSdkVersion").getInt(app);
+        require(minSdk<=deviceSdk,"Bundled APK minSdk "+minSdk+" exceeds device SDK "+deviceSdk);
         require(appInfo.getField("targetSdkVersion").getInt(app)>=33,"Bundled WebView targetSdk too low");
         Object metadata=appInfo.getField("metaData").get(app);
         require(metadata!=null,"Bundled WebView metadata missing");

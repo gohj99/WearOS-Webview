@@ -1,5 +1,16 @@
 # WearOS-Webview
 
+## 0.4.2：Android 17 实验支持
+
+KernelSU / ReSukiSU 安装程序接受 Android 16（SDK 36）和 Android 17（SDK 37）。
+预检记录实际 SDK，并按设备的 SDK 判断自带 APK 的最低版本要求。继续使用 Android 16
+的 AOSP 桥接库和固定版本的 WebView APK，保留系统服务、provider、ABI 和原生链接检查。
+
+三星 SM-L315F 的 Android 17 固件 `L315FXXU3CZK2`（`zygote32`）已通过真机 Java 预检、
+两个 ARM32 桥接库的 root 进程链接检查和临时目录安装脚本测试。尚未验证重启后的挂载、
+普通应用加载和页面渲染。首次测试建议使用管理器直接安装的默认 `basic` 模式，
+先确认可用的模块禁用或恢复方式，再按下方“安装、验证与回退”操作。
+
 ## KernelSU 管理器更新
 
 从 0.4.1 起，发布模块的 `module.prop` 包含：
@@ -11,7 +22,7 @@ updateJson=https://github.com/gohj99/WearOS-Webview/releases/latest/download/upd
 兼容的 KSU 管理器通过此地址检查版本、下载 ZIP 和读取更新日志。`update.json` 与
 `changelog.md` 在打包时自动生成，随 GitHub Release 发布；版本号和 versionCode 来自
 `config/build-lock.json`，下载链接固定到对应版本。地址始终跟随最新已发布 Release，
-不会提前指向尚未完成的构建。旧模块需要先安装一次 0.4.1，之后即可在管理器中检查更新。
+不会提前指向尚未完成的构建。旧模块需要先安装一次 0.4.1 或更新版本，之后即可在管理器中检查更新。
 
 ## 0.4.0：data provider 与 GWH 增强模式
 
@@ -47,9 +58,9 @@ JNI 注册，以及普通应用、WebView 子 zygote 和隔离渲染进程的页
 
 源码实现日期：2026-12-12。以下 0.3 系列说明保留为原有实现依据，安装后行为以上述内容为准。
 
-为 Android 16 / SDK 36 的 Wear OS 恢复系统 WebView 的实验性 KernelSU 模块。**从 0.3 起取消型号、固件指纹、framework/services JAR 和系统库哈希白名单，改为安装时检查本机能力。** 一个 ZIP 包含 ARM32 和 ARM64 候选，适配 `zygote32`、`zygote64`、`zygote64_32`、`zygote32_64`。
+为基于 Android 16 或 17 的 Wear OS 恢复系统 WebView 的实验性 KernelSU 模块。**从 0.3 起取消型号、固件指纹、framework/services JAR 和系统库哈希白名单，改为安装时检查本机能力。** 一个 ZIP 包含 ARM32 和 ARM64 候选，适配 `zygote32`、`zygote64`、`zygote64_32`、`zygote32_64`。
 
-目标是尽可能支持不同厂商、型号及 Android 16 固件，不能保证所有 Wear OS 16 都有恢复所需的基础代码。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 0.3.2 已在 SM-L315F 的实际 KSU root 环境中通过 Java 预检、两个桥接库的原生链接检查，以及 KSU BusyBox 下的临时目录安装脚本测试（`STAGING_SCRIPT_PASS`）。该测试未启用模块，重启后的服务/provider 和页面渲染尚未验证。
+不同厂商、型号及固件保留的 WebView 基础代码可能不同。**安装预检通过只表示允许实验安装，不表示系统启动、应用命名空间、JNI 或实际渲染已经验证。** 0.3.2 已在 SM-L315F 的实际 KSU root 环境中通过 Java 预检、两个桥接库的原生链接检查，以及 KSU BusyBox 下的临时目录安装脚本测试（`STAGING_SCRIPT_PASS`）。该测试未启用模块，重启后的服务/provider 和页面渲染尚未验证。
 
 > 0.2.0 的兼容头含有不完整的 GraphicBuffer/Canvas 实现，符号检查无法识别这些问题，不建议使用。0.3 移除了这些占位实现：使用完整的 AOSP Canvas 声明，并用 AHardwareBuffer 实现旧图形缓冲回调，不再伪造 `sp`、`std::string` 或分配私有 GraphicBuffer 对象。
 
@@ -57,7 +68,7 @@ JNI 注册，以及普通应用、WebView 子 zygote 和隔离渲染进程的页
 
 | 检查 | 处理 |
 | --- | --- |
-| KernelSU/ReSukiSU、开机安装、非 late-load、SDK 36 | 不符合则停止；不支持 Recovery ZIP 刷入 |
+| KernelSU/ReSukiSU、开机安装、非 late-load、SDK 36 或 37 | 不符合则停止；不支持 Recovery ZIP 刷入 |
 | ARM 用户空间与 zygote | 自动选择 ARM32、ARM64 或两套库；x86 暂不支持 |
 | 实际 `android.hardware.type.watch` feature | 在独立 `app_process` 中查询 PackageManager，不猜测品牌 |
 | 有效 `config_webview_packages`（包括本机生效的资源覆盖） | 允许 `com.android.webview` 且 `availableByDefault=true` 才继续；不强行改 OEM provider 白名单 |
@@ -107,7 +118,7 @@ JNI 注册，以及普通应用、WebView 子 zygote 和隔离渲染进程的页
 
 每次推送 `master` 自动编译、上传 Actions artifact，再根据 `module_version` 发布 Release。标题为 `WearOS-Webview v<版本号>`，不附加 experimental 标签，也不自动标记为 prerelease。相同版本的 Release 已存在则跳过且不覆盖；不存在则创建本次提交的 tag、Release 并上传 ZIP/报告/SHA256SUMS。升级须同时更新 `module_version` 和 `module_version_code`。`workflow_dispatch` 可以关闭发布。
 
-产物：`WearOS-Webview-0.3.2.zip`。模块显示名称为 `WearOS-Webview`，内部 ID 为 `wearos_webview`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
+产物：`WearOS-Webview-0.4.2.zip`。模块显示名称为 `WearOS-Webview`，内部 ID 为 `wearos_webview`。GPLv3 许可证随模块发布；上游许可证与最小源码 manifest 同时保留。
 
 ```text
 customize.sh / preflight.jar         # 安装时能力检查

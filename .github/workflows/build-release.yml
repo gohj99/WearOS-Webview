@@ -1,4 +1,4 @@
-name: Build Wear OS Android 16 WebView module
+name: Build Wear OS Android 16 and 17 WebView module
 
 on:
   workflow_dispatch:

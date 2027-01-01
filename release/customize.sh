@@ -5,7 +5,11 @@
 [ "${MODPATH##*/}" = wearos_webview ] || abort "Unexpected module directory."
 [ "${KSU_LATE_LOAD:-0}" != 1 ] || abort "Early mounting is required; KSU late-load is unsupported."
 [ "${KSU_RUNTIME_MODE:-}" != late-load ] || abort "Early mounting is required."
-[ "$(getprop ro.build.version.sdk)" = 36 ] || abort "Android 16 / SDK 36 is required."
+WV_SDK=$(getprop ro.build.version.sdk)
+case "$WV_SDK" in
+  36|37) ;;
+  *) abort "Android 16 or 17 (SDK 36 or 37) is required. Detected SDK: ${WV_SDK:-unknown}." ;;
+esac
 case "$(getprop ro.zygote)" in
   zygote32) WV_ABIS=armeabi-v7a; WV_APK=arm; WV_PROCESS=/system/bin/app_process32 ;;
   zygote64) WV_ABIS=arm64-v8a; WV_APK=arm64; WV_PROCESS=/system/bin/app_process64 ;;
@@ -26,7 +30,7 @@ if ! (cd "$MODPATH" && sha256sum -c payload.sha256) > "$TMPDIR/wear-webview-payl
   abort "Release payload checksum mismatch."
 fi
 echo WV_PREFLIGHT_BEGIN > "$WV_LOG"
-echo "SDK=36 zygote=$(getprop ro.zygote) ABIs=$WV_ABIS" >> "$WV_LOG"
+echo "SDK=$WV_SDK zygote=$(getprop ro.zygote) ABIs=$WV_ABIS" >> "$WV_LOG"
 echo "Model=$(getprop ro.product.model) fingerprint=$(getprop ro.build.fingerprint)" >> "$WV_LOG"
 WV_PREVIOUS_MODULE=/data/adb/modules/wearos_webview
 WV_FORCE_PROVIDER=false

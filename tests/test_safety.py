@@ -99,12 +99,38 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 43)
         self.assertIn('KernelSU', result.stdout)
 
+    def check_installer_sdk(self, sdk):
+        # Stop at the zygote check so no payload or Android tools are needed.
+        script = '''
+            abort(){ echo "$1"; exit 43; }
+            getprop(){
+                case "$1" in
+                    ro.build.version.sdk) echo "$mock_sdk" ;;
+                    ro.zygote) echo unsupported ;;
+                esac
+            }
+            mock_sdk=$2
+            MODPATH=/test/wearos_webview
+            KSU=true
+            BOOTMODE=true
+            source "$1"
+        '''
+        result = subprocess.run([BASH, '-c', script, 'harness', str(ROOT / 'release' / 'customize.sh'), sdk],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 43, result.stderr)
+        return result.stdout
+
+    @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
+    def test_android_16_and_17_continue_to_architecture_check(self):
+        for sdk in ['36', '37']:
+            with self.subTest(sdk=sdk):
+                self.assertIn('Unsupported zygote', self.check_installer_sdk(sdk))
+
     @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
     def test_rejects_wrong_sdk_before_payload_access(self):
-        script = 'abort(){ echo "$1"; exit 43; }; getprop(){ echo 35; }; MODPATH=/test/wearos_webview; KSU=true; BOOTMODE=true; source "$1"'
-        result = subprocess.run([BASH, '-c', script, 'harness', str(ROOT / 'release' / 'customize.sh')], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 43)
-        self.assertIn('SDK 36', result.stdout)
+        for sdk in ['35', '38', '', '37beta']:
+            with self.subTest(sdk=sdk):
+                self.assertIn('SDK 36 or 37', self.check_installer_sdk(sdk))
 
     @unittest.skipUnless(Path(BASH or '').exists() or shutil.which(BASH or ''), 'bash unavailable')
     def test_shell_syntax(self):
